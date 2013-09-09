@@ -1,0 +1,3 @@
+[submodule "guru_auth"]
+	path = guru_auth
+	url = ssh://roakes@thor.gurulabs.com/home/roakes/Developer/Resources/Python/Guru.Auth

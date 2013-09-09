@@ -1,9 +1,26 @@
 #!/usr/bin/python
-import json, sys, random, string, os, datetime
+import json, sys, random, string, os, datetime, traceback
 from functools import wraps
 
+from django.views.defaults import permission_denied, page_not_found, server_error
+
+import guru_auth
 from .models import ApiAccess
 
+
+# Helper Methods
+
+def bad_request(request, template_name='400.html'):
+	'''400 error handler'''
+
+	try:
+		template = loader.get_template(template_name)
+	except TemplateDoesNotExist:
+		template = Template('<h1>Bad Request (400)</h1>')
+	return HttpResponseBadRequest(template.render(Context({})))
+
+
+# Decorator Functions
 
 def api_request(required_permission):
 	'''Makes the view CSRF exempt for POSTS requests and checks
@@ -34,11 +51,16 @@ def api_request(required_permission):
 					# secret key, compare signatures to ensure request
 					# is from a trusted source
 					access_id = request_.get(guru_auth.ACCESS_ID, None)
-					secret_key = settings.API_ACCESS.get(access_id, None)
-					if access_id is not None and secret_key is not None:
-						try: render_request = guru_auth.check_signature(
-								secret_key, request_)
-						except: render_request = False
+					if access_id is not None:
+						try:
+							api_access = ApiAccess.objects.get(access_id=access_id)
+							print api_access
+							print api_access.secret_key
+							render_request = guru_auth.check_signature(
+								str(api_access.secret_key), request_)
+						except:
+							traceback.print_exc()
+							render_request = False
 
 					# Check permissions of user submitting request
 					elif request.user.has_perm(required_permission):
