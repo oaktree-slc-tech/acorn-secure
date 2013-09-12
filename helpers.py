@@ -3,6 +3,11 @@ import json, sys, random, string, os, datetime, traceback
 from functools import wraps
 
 from django.views.defaults import permission_denied, page_not_found, server_error
+from django.template import Context, RequestContext, loader, \
+	Template, TemplateDoesNotExist
+from django.http import HttpResponse, HttpResponseBadRequest
+
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 
 import guru_auth
 from .models import ApiAccess
@@ -28,15 +33,15 @@ def api_request(required_permission):
 		source.'''
 
 	def decorator(view):
-	
+
 		# Check the incoming request to see if it is a POST
 		# and then validate the JSON post signature
+		@csrf_exempt
 		def _view(request, *args, **kwargs):
 			
-			render_request = False
 			if request.method == 'GET':
 				if request.user.has_perm(required_permission):
-					return view(request, *args, **kwargs)
+					return csrf_protect(view(request, *args, **kwargs))
 				else: return permission_denied(request)
 			
 			elif request.method == 'POST':
@@ -52,23 +57,26 @@ def api_request(required_permission):
 					# is from a trusted source
 					access_id = request_.get(guru_auth.ACCESS_ID, None)
 					if access_id is not None:
+						
+						# Check signature
 						try:
+							api_client = False
 							api_access = ApiAccess.objects.get(access_id=access_id)
-							print api_access
-							print api_access.secret_key
-							render_request = guru_auth.check_signature(
+							api_client = guru_auth.check_signature(
 								str(api_access.secret_key), request_)
-						except:
-							traceback.print_exc()
-							render_request = False
+							if api_client: return view(request, *args, **kwargs)
+						
+						# Error while checking the signature
+						except: return bad_request(request)
 
 					# Check permissions of user submitting request
 					elif request.user.has_perm(required_permission):
-						render_request = True
+						return csrf_protect(view(reqeust, *args, **kwargs))
+
+					# No valid API access key, deny request
+					else: return permission_denied(request)
 				
 				else: return bad_request(request)
-
-			if render_request: return view(request, *args, **kwargs)
 
 			return permission_denied(request)
 
