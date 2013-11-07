@@ -8,6 +8,7 @@ from django.template import Context, RequestContext, loader, \
 from django.http import HttpResponse, HttpResponseBadRequest
 
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
+from django.views.decorators.cache import never_cache
 
 import guru_auth
 from .models import ApiAccess
@@ -37,9 +38,11 @@ def api_request(required_permission):
 		# Check the incoming request to see if it is a POST
 		# and then validate the JSON post signature
 		@csrf_exempt
+		@never_cache
 		def _view(request, *args, **kwargs):
 
 			@csrf_protect
+			@never_cache
 			def protected_view(request, *args, **kwargs):
 				return view(request, *args, **kwargs)
 			
