@@ -12,19 +12,7 @@ from django.views.decorators.cache import never_cache
 
 import guru_auth
 from .models import ApiAccess
-
-
-# Helper Methods
-
-def bad_request(request, template_name='400.html'):
-	'''400 error handler'''
-
-	try:
-		template = loader.get_template(template_name)
-	except TemplateDoesNotExist:
-		template = Template('<h1>Bad Request (400)</h1>')
-	return HttpResponseBadRequest(template.render(Context({})))
-
+from guru.views import bad_request
 
 # Decorator Functions
 
