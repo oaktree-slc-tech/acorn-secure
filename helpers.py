@@ -49,6 +49,7 @@ def api_request(required_permission):
 						api_access = ApiAccess.objects.get(access_id=access_id)
 						if guru_auth.check_signed_get_url(str(api_access.secret_key),
 							request.get_full_path()):
+							# request.user = api_access.use
 							return view(request, *args, **kwargs)
 					except: return bad_request(request)
 					
@@ -83,7 +84,9 @@ def api_request(required_permission):
 							api_access = ApiAccess.objects.get(access_id=access_id)
 							api_client = guru_auth.check_signature(
 								str(api_access.secret_key), request_)
-							if api_client: return view(request, *args, **kwargs)
+							if api_client:
+								# request.user = api_access.user
+								return view(request, *args, **kwargs)
 
 						# API key does not exist
 						except ApiAccess.DoesNotExist: return permission_denied(request)
