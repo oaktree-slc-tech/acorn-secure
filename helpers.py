@@ -10,7 +10,7 @@ from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
 
-import guru_auth
+import guru.auth as guru_auth
 from .models import ApiAccess
 
 from guru.helpers import parse_request
