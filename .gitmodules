@@ -1,3 +1,0 @@
-[submodule "guru_auth"]
-	path = guru_auth
-	url = http://dev.oak-tree.us/guru-labs/guru.auth.git
