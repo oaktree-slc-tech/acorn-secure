@@ -2,6 +2,8 @@
 import json, sys, random, string, os, datetime, traceback
 from functools import wraps
 
+import six
+
 from django.views.defaults import permission_denied, page_not_found, server_error
 from django.template import Context, RequestContext, loader, \
 	Template, TemplateDoesNotExist
@@ -24,7 +26,7 @@ def api_request(required_permission):
 		the post signature to ensure that it comes from a trusted
 		source
 
-		@input required_permission : Required permission may be
+		@input required_permission (function or string): Required permission may be
 			either a Django permissions string or a callable function
 			which accepts a user object as a parameter.
 
@@ -34,11 +36,18 @@ def api_request(required_permission):
 			permissions to access the requested resource.
 
 			If a callable method or function, required_permission should
-			take a user object and return True if the user has permissions
-			to access the object or False if not.
+			take a user object and the Django request and then return True if the user
+			has permissions to access the object or False if not.
 
-		If the user does not have the permissions required to access 
-		the resource, api_request will return permission_denied
+			required_permission function signature (when passed a function):
+
+			required_permission(suser, request)
+				@input user (Django User): Django user model which should be checked for permission
+				@input request (Django request object)
+
+		@returns: If the user does not have the permissions required to access 
+		the resource, api_request will return permission_denied, otherwise, it will
+		return an appropriately wrapped version of the input view.
 	'''
 
 	def decorator(view):
@@ -55,8 +64,14 @@ def api_request(required_permission):
 				return view(request, *args, **kwargs)
 
 			def check_userperms(suser):
-				if callable(required_permission): return required_permission(suser)
-				return suser.has_perm(required_permission)
+				'''	Closure used to verify that the user has the required resources necessary
+					to access the resource.
+					@input user (Django User model object or subclass)
+				'''
+				if callable(required_permission): return required_permission(suser, request)
+				if isinstance(required_permission, six.string_type):
+					return suser.has_perm(required_permission)
+				raise TypeError('required_permission must either be a callable function or string')
 
 			# Request from authenticated and active user
 			if request.user.is_active and request.user.is_authenticated():
@@ -101,9 +116,7 @@ def api_request(required_permission):
 								if check_userperms(api_access.user):
 									return view(request, *args, **kwargs)
 
-						except:
-							print traceback.print_exc()
-							return permission_denied(request)
+						except: return permission_denied(request)
 			
 			# Check for user permissions or a signed URL
 			# if request.method == 'GET':
