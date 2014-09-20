@@ -69,7 +69,7 @@ def api_request(required_permission):
 					@input user (Django User model object or subclass)
 				'''
 				if callable(required_permission): return required_permission(suser, request)
-				if isinstance(required_permission, six.string_type):
+				if isinstance(required_permission, six.string_types):
 					return suser.has_perm(required_permission)
 				raise TypeError('required_permission must either be a callable function or string')
 
