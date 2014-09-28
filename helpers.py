@@ -46,8 +46,8 @@ def api_request(required_permission):
 				@input request (Django request object)
 
 		@returns: If the user does not have the permissions required to access 
-		the resource, api_request will return permission_denied, otherwise, it will
-		return an appropriately wrapped version of the input view.
+			the resource, api_request will return permission_denied, otherwise, it will
+			return an appropriately wrapped version of the input view.
 	'''
 
 	def decorator(view):
@@ -99,9 +99,7 @@ def api_request(required_permission):
 
 				# Try to parse the request body to JSON
 				try: srequest = parse_request(request.body)
-				except:
-					print traceback.print_exc()
-					return bad_request(request)
+				except: return bad_request(request)
 
 				if srequest:
 					# Retrieve AccessID and Secret Key
@@ -117,72 +115,6 @@ def api_request(required_permission):
 									return view(request, *args, **kwargs)
 
 						except: return permission_denied(request)
-			
-			# Check for user permissions or a signed URL
-			# if request.method == 'GET':
-				
-				# Browser request
-			# 	if callable(required_permission):
-			#		if request.user.has_perm(required_permission):
-			#			return protected_view(request, *args, **kwargs)
-
-				# Validate signed URL
-			#	elif request.GET.get('Signature'):
-					
-			#		access_id = request.GET.get('AccessID')
-			#		try:
-			#			api_access = ApiAccess.objects.get(access_id=access_id)
-			#			if guru_auth.check_signed_get_url(str(api_access.secret_key),
-			#				request.get_full_path()):
-							# request.user = api_access.use
-			#				return view(request, *args, **kwargs)
-			#		except: return bad_request(request)
-					
-			#		return permission_denied(request)
-
-				# Invalid access credentials
-			#	else: return permission_denied(request)
-			
-			# Check for user permissions or for a signed API request
-			# elif request.method == 'POST':
-
-				# Try to parse the request body to JSON
-				# try: request_ = json.loads(request.body)
-				# except: request_ = None
-
-				# Check to see if the user has permissions for the view
-				# if request.user.has_perm(required_permission):
-				#	return protected_view(request, *args, **kwargs)
-
-				# Check action signature
-			#	if request_:
-
-					# Retrieve access ID from request, try to retrieve 
-					# secret key, compare signatures to ensure request
-					# is from a trusted source
-			#		access_id = request_.get(guru_auth.ACCESS_ID, None)
-			#		if access_id is not None:
-						
-						# Check signature
-			#			try:
-			#				api_client = False
-			#				api_access = ApiAccess.objects.get(access_id=access_id)
-			#				api_client = guru_auth.check_signature(
-			#					str(api_access.secret_key), request_)
-			#				if api_client:
-								# request.user = api_access.user
-			#					return view(request, *args, **kwargs)
-
-						# API key does not exist
-			#			except ApiAccess.DoesNotExist: return permission_denied(request)
-						
-						# Error while checking the signature
-			#			except: return bad_request(request)
-
-					# No valid API access key, deny request
-			#		else: return permission_denied(request)
-				
-			#	else: return bad_request(request)
 
 			return permission_denied(request)
 
