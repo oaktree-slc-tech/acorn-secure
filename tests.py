@@ -3,7 +3,7 @@ import sys, logging, json
 import mock
 from guru import unittest
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.test import TestCase, RequestFactory
 
 from django.contrib.auth.models import AnonymousUser
@@ -55,6 +55,13 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 		'''
 		self.assertRaises(guru_auth.SignatureMissing, guru_auth.check_signature, self.access1.secret_key, {})
 
+	def test_GuruAuth_signature_type_checkig(self):
+		'''	Check that GuruAuth packge helper methods raise appropriate errors
+		'''
+		self.assertRaises(TypeError, guru_auth.create_signature, 
+			self.access1.access_id, self.access1.secret_key, 
+			{}, create_token(15))
+
 	def test_GuruAuth_signature_generation(self):
 		''' Test the capability of the Guru Auth package to generate a signature and verify that 
 			signature after the data has been serialized.
@@ -86,6 +93,32 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 		self.assertEqual(guru_auth.check_signature(self.access1.secret_key, 
 			json.loads(testdict_modified_str)), False)
 
+	def test_GuruAuth_GET_urlsig_valid(self):
+		'''	Test the capability of the GuruAuth package to create a URL signature
+			and verify the signature it just created
+		'''
+		# Check that the signature method is able to verify valid signature
+		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view')
+		self.assertEqual(True, guru_auth.check_signed_get_url(self.access1.secret_key, testsig))
+
+	def test_GuruAuth_GET_urlsig_invalid(self):
+		'''	Test the capability of the GuruAuth package to reject a bogus URL signature
+		'''
+		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view')
+		self.assertEqual(False, guru_auth.check_signed_get_url(create_token(50), testsig))
+
+	def test_GuruAuth_GET_urlsig_check_missing_components(self):
+		''' Ensure that the check_signed_get_url raises the correct errors when missing components
+		'''
+		self.assertRaises(guru_auth.SignatureMissing, guru_auth.check_signed_get_url, 
+			self.access1.secret_key, '/%r/' % create_token(50))
+
+	def test_GuruAuth_GET_urlsig_expired(self):
+		''' Test the capability of the GuruAuth package to reject an expired URL signature
+		'''
+		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view', expires=-15)
+		self.assertRaises(guru_auth.ExpiredSignature, guru_auth.check_signed_get_url, self.access1.secret_key, testsig)
+
 
 class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 	'''	Test api_request view decorator
@@ -96,9 +129,8 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			the required permissions. Expected result: permission denied, 403
 		'''
 		# Create mock object and set required attributes
-		mview = mock.Mock()
-		mview.__name__ = create_token(15)
-		apiview = api_request(lambda user, request: False)(mview)
+		mview = mock.Mock(__name__=create_token(15))
+		apiview = api_request(lambda user, request: False)(mview)	# Protected view, never allow access
 		# Create a request for the view using an anonymous user
 		vrequest = self.requestfactory.get('/api/view')
 		vrequest.user = AnonymousUser()
@@ -106,27 +138,239 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		# Verify that the user was not able to access the view
 		self.assertEqual(response.status_code, 403)
 
-	def test_ApiRequest_nonexistant_user(self):
+	def test_ApiRequest_nonexistant_user_GET(self):
 		'''	Test api_request permission checking. User attempts to access a view using an AccessId and
-			secret key which do not exist. Expected result: permission denied.
+			secret key which do not exist via a GET signed URL. Expected result: permission denied.
 		'''
-		raise unittest.SkipTest('Implement non-existant user test')
+		mview = mock.Mock(__name__=create_token(15))
+		apiview = api_request(lambda user, request: True)(mview)	# Protected view, always allow access
+		# Create a request for the view using an anonymous user
+		vrequest = self.requestfactory.get(
+			guru_auth.signed_url_get(create_token(25), create_token(50), '/api/view'))
+		vrequest.user = AnonymousUser()
+		# Verify that the user was not able to access the view
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 403)
+
+	def test_ApiRequest_valid_user_GET(self):
+		'''	Test api_request permission checking. User with permission attempts to access a view using
+			a valid access ID and secret key via a GET signed URL. Expected result: view access verified
+			via mock object.
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: True)(mview)	# Protected view, always allow access
+		# Create a request for the view using an anonymous user and URL signature
+		vrequest = self.requestfactory.get(
+			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+		vrequest.user = AnonymousUser()
+		# Verify that the user was able to access the view
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+
+	def test_ApiRequest_user_permission_checking_GET(self):
+		'''	Test api_request permission checking and user checking. Set of users, one with permission and
+			one without attempt to access a view via a GET signed URL using valid credentials. Expected result:
+			view access verified for one, denied for the other
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Request for view from the super user
+		vrequest = self.requestfactory.get(
+			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Request for view from unprivileged user
+		vrequest2 = self.requestfactory.get(
+			guru_auth.signed_url_get(self.access2.access_id, self.access2.secret_key, '/api/view'))
+		vrequest2.user = AnonymousUser()
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 403)
 
 	def test_ApiRequest_body_signature_incorrect_secretkey(self):
 		'''	Test api_request signature checking: The user attempting to access the view provides a valid
 			access ID but the wrong secret key. The signature generated does not match the one provided.
+			Expected result: permission denied (403)
 		'''
-		raise unittest.SkipTest('Implement wrong secret key test')
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict_secure = guru_auth.create_signature(self.access1.access_id, create_token(25), testdict)
+		# Generate request for view from user with access, but using the wrong secret key
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure, sort_keys=True), content_type='application/json')
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 403)
 
 	def test_ApiRequest_body_signature_data_tampering(self):
 		'''	Test api_request signature checking. The user provides a correct access ID and the correct secret
-			key associated with the account. One of the data properties is modified before being handed off
-			to the view. Ensure that the change is detected. Expected results: permission denied.
+			key associated with the account. Without modifying data, ensure that the api_request wrapper correctly
+			authenticates request. One of the data properties is then modified and submitted to the view. 
+			Ensure that the change is detected. Expected results: first request, allow (200); second request,
+			permission denied (403).
 		'''
-		raise unittest.SkipTest('Implement data tampering test')
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
+		# Generate untampered request and submit to view, verify that decorator allows access to resource
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure, sort_keys=True), content_type='application/json')
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Tamper with signed data, resubmit to view. Verify that decorator detects modified data and denies access.
+		testdict_secure[testdict.keys()[0]] = create_token(25)
+		vrequest2 = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure, sort_keys=True), content_type='application/json')
+		vrequest2.user = AnonymousUser()
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 403)
 
 	def test_ApiRequest_body_signature_allow_access(self):
-		'''	Test api_request signature checking. The user provides a correct access ID and the
-			correct secret key associated with the account.
+		'''	Test api_request signature checking via a body signature. The user provides a correct access ID and the
+			correct secret key associated with the account. Expected permission: resource access allowed for both PUT
+			and POST requests.
+	'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
+		# Generate request, ensure that decorator allows access to the view using a POST method
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure, sort_keys=True), content_type='application/json')
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Generate request, ensure that decorator allows access to the view using a PUT method
+		vrequest2 = self.requestfactory.put(
+			'/api/view', data=json.dumps(testdict_secure, sort_keys=True))
+		vrequest2.user = AnonymousUser()
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 200)
+		self.assertEqual(response2.content, mview.return_value.content)
+
+	def test_ApiRequest_body_signature_user_permission_checking(self):
+		'''	Test api_request permission checking when used with a body signature. Two users are checked and both
+			users provide a valid access ID and secret key combination. Expected results: resource access allowed
+			for the first user, with correct access permissions, but denied for the second user.
 		'''
-		raise unittest.SkipTest('Implement body signature access test')
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict_secure1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
+		# Generate request for user 1, ensure that decorator allows access
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure1, sort_keys=True), content_type='application/json')
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Generate request for user 2, ensure that decorator denies access
+		testdict_secure2 = guru_auth.create_signature(self.access2.access_id, self.access2.secret_key, testdict)
+		vrequest2 = self.requestfactory.post(
+			'/api/view', json.dumps(testdict_secure2, sort_keys=True), content_type='application/json')
+		vrequest2.user = AnonymousUser()
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 403)
+
+	def test_ApiRequest_header_signature_incorrect_secretkey(self):
+		'''	Test api_request signature checking (via a header signature): The user attempting to 
+			access the view provides a valid access ID but the wrong secret key (via a header signature).
+			The signature generated does not match the one provided. Expected result: permission denied (403)
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data and signature
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig = guru_auth.create_signature(self.access1.access_id, create_token(50), testdict, sigdata_only=True)
+		# Generate request for user, ensure that decorator denies access
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 403)
+
+	def test_ApiRequest_header_signature_data_tampering(self):
+		'''	Test api-request signature checking (via a header signature): The user provides a correct access ID and
+			the correct secret key associated with the account. Without modifying data, ensure that the api_request
+			wrapper correctly authenticates request. One of the data properties is then modified and submitted to the view.
+			Ensure that the change is detected. Expected results: first request, allow (200); second request,
+			permission denied (403).
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data and signature
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
+		# Generate request for user, ensure decorator allows access on first request
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Tamper with data, ensure decorator denies access on second request
+		testdict[testdict.keys()[0]] = create_token(25)
+		vrequest2 = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 403)
+
+	def test_ApiRequest_header_signature_allow_access(self):
+		'''	Test api_request signature checking via a header signature. The user provies a correct access ID and the 
+			correct secret key associated with the account. Expected permission: resource access allowed for both PUT
+			and POST requests.
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_supersuer)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
+		# Generate request for user, ensure decorator allows access for POST requests
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Generate request for user, ensure decorator allows access for PUT requests
+		vrequest2 = self.requestfactory.put(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 200)
+		self.assertEqual(response2.content, mview.return_value.content)
+
+	def test_ApiRequest_header_signature_user_permission_checking(self):
+		'''	Test api_request signature checking via a header signature. The access for two users are checked.
+			Both users provide a valid access ID and secret key combination. Expected results: resource access
+			allowd for the first user, with correct access permissions, but denied for the second user.
+		'''	
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		# Create test data
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
+		# Generate request for user 1, ensure that decorator allows access
+		vrequest = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig1)
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)
+		# Generate request for user 2, ensure that the decorator denies access
+		sig2 = guru_auth.create_signature(self.access2.access_id, self.access2.secret_key, testdict, sigdata_only=True)
+		vrequest2 = self.requestfactory.post(
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig2)
+		vrequest2.user = AnonymousUser()
+		response2 = apiview(vrequest2)
+		self.assertEqual(response2.status_code, 403)
