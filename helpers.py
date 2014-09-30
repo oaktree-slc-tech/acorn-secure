@@ -92,7 +92,7 @@ def api_request(required_permission):
 						if check_userperms(api_access.user):
 							return view(request, *args, **kwargs)
 
-				except: return bad_request(request)
+				except: return permission_denied(request)
 
 			# Signed POST or PUT Request
 			elif request.method == 'POST' or request.method == 'PUT':
