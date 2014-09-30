@@ -15,9 +15,13 @@ from django.views.decorators.cache import never_cache
 import guru.auth as guru_auth
 from .models import ApiAccess
 
-from guru.helpers import parse_request
+from guru.helpers import parse_request, encode_request_META_keyname
 from guru.views import bad_request
 
+
+# Helper data structures
+AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname)) 
+	for keyname in (guru_auth.ACCESS_ID, guru_auth.DATESTAMP_TAG, guru_auth.SIG, guru_auth.SIG_METHOD))
 
 # Decorator Functions
 
@@ -102,8 +106,20 @@ def api_request(required_permission):
 				except: return bad_request(request)
 
 				if srequest:
-					# Retrieve AccessID and Secret Key
-					access_id = srequest.get(guru_auth.ACCESS_ID)
+
+					# Check request headers (META) for access credentials
+					if all(map(lambda metakey: request.META.get(metakey), AUTH_META_KEYNAMES.values())):
+						access_id = request.META.get(AUTH_META_KEYNAMES.get(guru_auth.ACCESS_ID))
+						# Add authentication components to body for verification
+						srequest.update(guru_auth.credentials2json(
+							access_id,
+							request.META.get(AUTH_META_KEYNAMES.get(guru_auth.DATESTAMP_TAG)),
+							request.META.get(AUTH_META_KEYNAMES.get(guru_auth.SIG)),
+							request.META.get(AUTH_META_KEYNAMES.get(guru_auth.SIG_METHOD))))
+
+					# Retrieve AccessID and other access credentials from request body
+					else: access_id = srequest.get(guru_auth.ACCESS_ID)
+
 					if access_id is not None:
 
 						try:

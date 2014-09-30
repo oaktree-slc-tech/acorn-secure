@@ -11,7 +11,7 @@ from django.contrib.auth.models import AnonymousUser
 import guru.apisettings as gapicodes
 import guru.auth as guru_auth
 
-from guru.helpers import create_testuser, create_token
+from guru.helpers import create_testuser, create_token, encode_request_META_keyname
 
 from .models import ApiAccess
 from .helpers import api_request
@@ -123,6 +123,13 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 	'''	Test api_request view decorator
 	'''
+
+	def attachRequestFactoryHeaders(self, request, headers):
+		'''	Attach a dictionary of headers to a request factory request
+		'''
+		for headername in headers.keys():
+			# Convert all header keys to META, add to request meta
+			request.META[encode_request_META_keyname(headername)] = headers.get(headername)
 
 	def test_ApiRequest_incorrect_user_permissions(self):
 		''' Test api_request user permission checking. The user attempting to access the view lacks
@@ -295,8 +302,9 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		sig = guru_auth.create_signature(self.access1.access_id, create_token(50), testdict, sigdata_only=True)
 		# Generate request for user, ensure that decorator denies access
 		vrequest = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest, sig)
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 403)
 
@@ -314,15 +322,18 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
 		# Generate request for user, ensure decorator allows access on first request
 		vrequest = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest, sig)
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.content, mview.return_value.content)
 		# Tamper with data, ensure decorator denies access on second request
 		testdict[testdict.keys()[0]] = create_token(25)
 		vrequest2 = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
+		vrequest2.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest2, sig)
 		response2 = apiview(vrequest2)
 		self.assertEqual(response2.status_code, 403)
 
@@ -332,20 +343,23 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			and POST requests.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_supersuer)(mview)
+		apiview = api_request(lambda user, request: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
 		# Generate request for user, ensure decorator allows access for POST requests
 		vrequest = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest, sig)
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.content, mview.return_value.content)
 		# Generate request for user, ensure decorator allows access for PUT requests
 		vrequest2 = self.requestfactory.put(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
+		vrequest2.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest2, sig)
 		response2 = apiview(vrequest2)
 		self.assertEqual(response2.status_code, 200)
 		self.assertEqual(response2.content, mview.return_value.content)
@@ -362,15 +376,17 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		sig1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
 		# Generate request for user 1, ensure that decorator allows access
 		vrequest = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig1)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest, sig1)
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.content, mview.return_value.content)
 		# Generate request for user 2, ensure that the decorator denies access
 		sig2 = guru_auth.create_signature(self.access2.access_id, self.access2.secret_key, testdict, sigdata_only=True)
 		vrequest2 = self.requestfactory.post(
-			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json', headers=sig2)
+			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest2.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest2, sig2)
 		response2 = apiview(vrequest2)
 		self.assertEqual(response2.status_code, 403)
