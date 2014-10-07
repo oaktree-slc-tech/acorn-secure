@@ -125,8 +125,7 @@ def api_request(required_permission):
 						try:
 							# Check signature
 							api_access = ApiAccess.objects.get(access_id=access_id)
-							if guru_auth.check_signature(
-								str(api_access.secret_key), srequest):
+							if guru_auth.check_signature(str(api_access.secret_key), srequest):
 								if check_userperms(api_access.user):
 									return view(request, *args, **kwargs)
 
