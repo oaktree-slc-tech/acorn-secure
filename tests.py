@@ -137,7 +137,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		'''
 		# Create mock object and set required attributes
 		mview = mock.Mock(__name__=create_token(15))
-		apiview = api_request(lambda user, request: False)(mview)	# Protected view, never allow access
+		apiview = api_request(lambda user, request, args, kwargs: False)(mview)	# Protected view, never allow access
 		# Create a request for the view using an anonymous user
 		vrequest = self.requestfactory.get('/api/view')
 		vrequest.user = AnonymousUser()
@@ -150,7 +150,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			secret key which do not exist via a GET signed URL. Expected result: permission denied.
 		'''
 		mview = mock.Mock(__name__=create_token(15))
-		apiview = api_request(lambda user, request: True)(mview)	# Protected view, always allow access
+		apiview = api_request(lambda user, request, args, kwargs: True)(mview)	# Protected view, always allow access
 		# Create a request for the view using an anonymous user
 		vrequest = self.requestfactory.get(
 			guru_auth.signed_url_get(create_token(25), create_token(50), '/api/view'))
@@ -165,7 +165,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			via mock object.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: True)(mview)	# Protected view, always allow access
+		apiview = api_request(lambda user, request, args, kwargs: True)(mview)	# Protected view, always allow access
 		# Create a request for the view using an anonymous user and URL signature
 		vrequest = self.requestfactory.get(
 			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
@@ -181,7 +181,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			view access verified for one, denied for the other
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Request for view from the super user
 		vrequest = self.requestfactory.get(
 			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
@@ -202,7 +202,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			Expected result: permission denied (403)
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		testdict_secure = guru_auth.create_signature(self.access1.access_id, create_token(25), testdict)
@@ -221,7 +221,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			permission denied (403).
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
@@ -246,7 +246,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			and POST requests.
 	'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
@@ -271,7 +271,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			for the first user, with correct access permissions, but denied for the second user.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		testdict_secure1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
@@ -296,7 +296,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			The signature generated does not match the one provided. Expected result: permission denied (403)
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data and signature
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		sig = guru_auth.create_signature(self.access1.access_id, create_token(50), testdict, sigdata_only=True)
@@ -316,7 +316,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			permission denied (403).
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data and signature
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
@@ -343,7 +343,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			and POST requests.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
@@ -370,7 +370,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			allowd for the first user, with correct access permissions, but denied for the second user.
 		'''	
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request: user.is_superuser)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Create test data
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		sig1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
