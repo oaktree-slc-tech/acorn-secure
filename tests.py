@@ -10,6 +10,7 @@ from django.contrib.auth.models import AnonymousUser
 
 import guru.apisettings as gapicodes
 import guru.auth as guru_auth
+from guru.tests import GuruBaseTestCase
 
 from guru.helpers import create_testuser, create_token, encode_request_META_keyname
 
@@ -17,7 +18,7 @@ from .models import ApiAccess
 from .helpers import api_request
 
 
-class SecureApiTestCase(TestCase):
+class SecureApiTestCase(GuruBaseTestCase):
 	'''	Base test case which can be used for testing Guru Labs secure API components
 	'''
 
@@ -26,8 +27,7 @@ class SecureApiTestCase(TestCase):
 			1. Setup dummy users: 1 privileged, 1 unprivileged
 			2. Setup secure API access bindings (access id/secret key pairs) for dummy users
 		'''
-		# Create a request factory
-		self.requestfactory = RequestFactory()
+		super(SecureApiTestCase, self).setUp()
 
 		# Create privileged user
 		self.user1_username = 'guru_admin'
