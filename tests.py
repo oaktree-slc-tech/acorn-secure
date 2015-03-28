@@ -10,7 +10,7 @@ from django.contrib.auth.models import AnonymousUser
 
 import guru.apisettings as gapicodes
 import guru.auth as guru_auth
-from guru.tests import GuruBaseTestCase
+from guru.test import GuruBaseTestCase
 
 from guru.helpers import create_testuser, create_token, encode_request_META_keyname
 
