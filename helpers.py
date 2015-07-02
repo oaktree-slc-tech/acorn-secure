@@ -17,6 +17,7 @@ from .models import ApiAccess
 
 from guru.helpers import parse_request, encode_request_META_keyname
 from guru.views import bad_request
+from guru.errors import ConfigurationError
 
 
 # Helper data structures
@@ -25,7 +26,9 @@ AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname))
 
 # Decorator Functions
 
-def api_request(required_permission):
+def api_request(required_permission, 
+		allowed_http_methods_url_signature=('GET',),
+		allowed_http_methods_data_signature=('POST', 'PUT')):
 	'''Makes the view CSRF exempt for POSTS requests and checks
 		the post signature to ensure that it comes from a trusted
 		source
@@ -49,10 +52,27 @@ def api_request(required_permission):
 				@input user (Django User): Django user model which should be checked for permission
 				@input request (Django request object)
 
+		@input allowed_http_methods_url_signature (tuple, default=tuple('GET')): A tuple or list of http
+			methods which can be authenticated via a URL signature (rather than a body/header signature).
+			By default, only GET requests can be authenticated via a URL signature. Methods defined in
+			allowed_http_methods_url_signature are not allowed to overlap with methods defined in 
+			allowed_http_methods_data_signature.
+		@input allowed_http_methods_data_signature (tuple, default=tuple('POST', 'PUT')): A tuple or list of
+			http methods which can be authenticated via a data signature (rather than a URL signature).
+			By default, only PUT and POST requests can be authenticated via a data signature. Methods defined in
+			allowed_http_methods_data_signature are not allowed to overlap with methods defined in
+			allowed_http_methods_url_signature.
+
 		@returns: If the user does not have the permissions required to access 
 			the resource, api_request will return permission_denied, otherwise, it will
 			return an appropriately wrapped version of the input view.
 	'''
+	# Ensure that methods in allowed_http_methods_url_signature do not 
+	# overlap with methods in allowed_http_methods_data_signature
+	if len(set(allowed_http_methods_data_signature).intersection(set(allowed_http_methods_url_signature))) > 0:
+		raise ConfigurationError(('Unable to create view decorator, there is an overlap between '
+			+ 'data signature methods and URL signature methods. %s appear in both lists.')
+			% (', '.join(set(allowed_http_methods_data_signature).intersection(set(allowed_http_methods_url_signature)))))
 
 	def decorator(view):
 
@@ -83,7 +103,9 @@ def api_request(required_permission):
 					return protected_view(request, *args, **kwargs)
 
 			# Signed URL - GET Request
-			elif request.method == 'GET' and request.GET.get('Signature'):
+			elif request.method in allowed_http_methods_url_signature:
+				if request.method == 'GET':
+					queryparams = request.GET
 
 				# Confirm request and URL signature
 				access_id = request.GET.get('AccessID')
@@ -99,7 +121,7 @@ def api_request(required_permission):
 				except: return permission_denied(request)
 
 			# Signed POST or PUT Request
-			elif request.method == 'POST' or request.method == 'PUT':
+			elif request.method in allowed_http_methods_data_signature:
 
 				# Try to parse the request body to JSON
 				try: srequest = parse_request(request.body)

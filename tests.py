@@ -10,6 +10,7 @@ from django.contrib.auth.models import AnonymousUser
 
 import guru.apisettings as gapicodes
 import guru.auth as guru_auth
+from guru.errors import ConfigurationError
 from guru.test import GuruBaseTestCase
 
 from guru.helpers import create_testuser, create_token, encode_request_META_keyname
@@ -130,6 +131,18 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		for headername in headers.keys():
 			# Convert all header keys to META, add to request meta
 			request.META[encode_request_META_keyname(headername)] = headers.get(headername)
+
+	def test_ApiRequest_invalid_configuration(self):
+		'''	Test api_request configuration checking. The decorator should throw an error when trying to 
+			instantiate with the same method ('DELETE') defined both in the list of data signature and 
+			URL signature methods.
+		'''
+		# Create mock object
+		mview = mock.Mock(__name__=create_token(15))
+		self.assertRaises(ConfigurationError, lambda: \
+			api_request(lambda user, request, args, kwargs: False,
+				allowed_http_methods_url_signature=('GET', 'DELETE'),
+				allowed_http_methods_data_signature=('POST', 'PUT', 'DELETE')))
 
 	def test_ApiRequest_incorrect_user_permissions(self):
 		''' Test api_request user permission checking. The user attempting to access the view lacks
