@@ -407,11 +407,11 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 	def test_ApiRequest_url_signature_DELETE(self):
 		'''	Test api_request signature checking via a URL query string for a DELETE request.
 		'''
-		# Create view which supports signature authentication for both GET and DELETE requests
+		# Create view which supports signature authentication for DELETE requests
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
 		apiview = api_request(lambda user, request, args, kwargs: True,
-			allowed_http_methods_url_signature=('GET', 'DELETE'))(mview)
-		# Create a signed request for the view using an anonymous user and URL signature
+			allowed_http_methods_url_signature=('DELETE',))(mview)
+		# Create a signed request for the view using an anonymous user and URL signature for DELETE
 		vrequest = self.requestfactory.delete(
 			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
 		vrequest.user = AnonymousUser()
@@ -419,3 +419,19 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.content, mview.return_value.content)
+
+	def test_ApiRequest_url_signature_DELETE_deny_GET(self):
+		'''	Test api_request signature checking via a URL query string. The view is configured to only
+			allow DELETE URL signatures, which should block GET requests.
+		'''
+		# Create view which supports signature authentication for DELETE requests
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: True,
+			allowed_http_methods_url_signature=('DELETE',))(mview)
+		# Ensure that requests for GET are denied when GET is not included in the allowed method list
+		vrequest = self.requestfactory.get(
+			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+		vrequest.user = AnonymousUser()
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 403)
+		self.assertNotEqual(response.content, mview.return_value.content)
