@@ -1,5 +1,5 @@
 # RLabs Secure Access API - Unit and Integration Tests
-import sys, logging, json
+import sys, logging, json, six
 import mock
 from guru import unittest
 
@@ -403,3 +403,19 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		self.attachRequestFactoryHeaders(vrequest2, sig2)
 		response2 = apiview(vrequest2)
 		self.assertEqual(response2.status_code, 403)
+
+	def test_ApiRequest_url_signature_DELETE(self):
+		'''	Test api_request signature checking via a URL query string for a DELETE request.
+		'''
+		# Create view which supports signature authentication for both GET and DELETE requests
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: True,
+			allowed_http_methods_url_signature=('GET', 'DELETE'))(mview)
+		# Create a signed request for the view using an anonymous user and URL signature
+		vrequest = self.requestfactory.delete(
+			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+		vrequest.user = AnonymousUser()
+		# Verify that the user was able to access the view
+		response = apiview(vrequest)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.content, mview.return_value.content)

@@ -3,6 +3,7 @@ import json, sys, random, string, os, datetime, traceback
 from functools import wraps
 
 import six
+from six.moves import urllib
 
 from django.views.defaults import permission_denied, page_not_found, server_error
 from django.template import Context, RequestContext, loader, \
@@ -104,11 +105,17 @@ def api_request(required_permission,
 
 			# Signed URL - GET Request
 			elif request.method in allowed_http_methods_url_signature:
+
+				# Retrieve query string parameters
 				if request.method == 'GET':
 					queryparams = request.GET
+				else:
+					# Retrieve the query parameters from the full path
+					queryparams = guru_auth.signed_get_url_signature_components(
+						request.get_full_path())
 
 				# Confirm request and URL signature
-				access_id = request.GET.get('AccessID')
+				access_id = queryparams.get('AccessID')
 
 				try:
 					api_access = ApiAccess.objects.get(access_id=access_id)
