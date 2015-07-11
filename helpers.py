@@ -151,14 +151,12 @@ def api_request(required_permission,
 
 					if access_id is not None:
 
-						try:
-							# Check signature
-							api_access = ApiAccess.objects.get(access_id=access_id)
-							if guru_auth.check_signature(str(api_access.secret_key), srequest):
-								if check_userperms(api_access.user):
-									return view(request, *args, **kwargs)
+						try: api_access = ApiAccess.objects.get(access_id=access_id)
+						except ApiAccess.DoesNotExist: return permission_denied(request)
 
-						except: return permission_denied(request)
+						if guru_auth.check_signature(str(api_access.secret_key), srequest):
+							if check_userperms(api_access.user):
+								return view(request, *args, **kwargs)
 
 			return permission_denied(request)
 
