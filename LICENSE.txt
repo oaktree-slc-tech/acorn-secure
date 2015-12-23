@@ -1,0 +1,5 @@
+/* Copyright (C) Guru Labs, LLC - All Rights Reserved
+* Proprietary and confidential.
+* Copying of this, or any other file associated with this software, via any medium is strictly prohibited.
+* Please contact Dax Kelson <dkelson@gurulabs.com> with questions related to this software.
+*/
