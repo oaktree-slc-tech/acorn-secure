@@ -5,6 +5,7 @@ from functools import wraps
 import six
 from six.moves import urllib
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.views.defaults import permission_denied, page_not_found, server_error
 from django.template import Context, RequestContext, loader, \
 	Template, TemplateDoesNotExist
@@ -100,8 +101,14 @@ def api_request(required_permission,
 
 			# Request from authenticated and active user
 			if request.user.is_active and request.user.is_authenticated():
-				if check_userperms(request.user):
-					return protected_view(request, *args, **kwargs)
+
+				# Check that API user has access to requested resource
+				try: 
+					if check_userperms(request.user):
+						return protected_view(request, *args, **kwargs)
+
+				# If DoesNotExist in permission check, return 404 rather than 403
+				except ObjectDoesNotExist: return page_not_found(request)
 
 			# Signed URL - GET Request
 			elif request.method in allowed_http_methods_url_signature:
@@ -121,9 +128,14 @@ def api_request(required_permission,
 					api_access = ApiAccess.objects.get(access_id=access_id)
 					if guru_auth.check_signed_get_url(
 						str(api_access.secret_key), request.get_full_path()):
+						
 						# Check that API user has access to requested resource
-						if check_userperms(api_access.user):
-							return view(request, *args, **kwargs)
+						try: 
+							if check_userperms(api_access.user):
+								return view(request, *args, **kwargs)
+
+						# If DoesNotExist in permission check, return 404 rather than 403
+						except ObjectDoesNotExist: return page_not_found(request)
 
 				except: return permission_denied(request)
 
@@ -155,8 +167,14 @@ def api_request(required_permission,
 						except ApiAccess.DoesNotExist: return permission_denied(request)
 
 						if guru_auth.check_signature(str(api_access.secret_key), srequest):
-							if check_userperms(api_access.user):
-								return view(request, *args, **kwargs)
+
+							# Check that API user has access to requested resource
+							try:
+								if check_userperms(api_access.user):
+									return view(request, *args, **kwargs)
+
+							# If DoesNotExist in permission check, return 404 rather than 403
+							except ObjectDoesNotExist: return page_not_found(request)
 
 			return permission_denied(request)
 
