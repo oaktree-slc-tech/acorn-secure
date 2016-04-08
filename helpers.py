@@ -1,5 +1,5 @@
 #!/usr/bin/python
-import json, sys, random, string, os, datetime, traceback
+import json, sys, random, string, os, datetime, traceback, logging
 from functools import wraps
 
 import six
@@ -31,7 +31,7 @@ AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname))
 def api_request(required_permission, 
 		allowed_http_methods_url_signature=('GET',),
 		allowed_http_methods_data_signature=('POST', 'PUT')):
-	'''Makes the view CSRF exempt for POSTS requests and checks
+	'''Makes the view CSRF exempt for POST requests and checks
 		the post signature to ensure that it comes from a trusted
 		source
 
@@ -53,6 +53,8 @@ def api_request(required_permission,
 			required_permission(suser, request)
 				@input user (Django User): Django user model which should be checked for permission
 				@input request (Django request object)
+				@input vargs (tuple): Arguments provided to the view
+				@input vkwargs (dict): Keyword arguments provided to the view
 
 		@input allowed_http_methods_url_signature (tuple, default=tuple('GET')): A tuple or list of http
 			methods which can be authenticated via a URL signature (rather than a body/header signature).
@@ -103,12 +105,11 @@ def api_request(required_permission,
 			if request.user.is_active and request.user.is_authenticated():
 
 				# Check that API user has access to requested resource
-				try: 
-					if check_userperms(request.user):
-						return protected_view(request, *args, **kwargs)
-
-				# If DoesNotExist in permission check, return 404 rather than 403
+				try: upass = check_userperms(request.user)
 				except ObjectDoesNotExist: return page_not_found(request)
+
+				# If permission, grant access to the resource
+				if upass: return protected_view(request, *args, **kwargs)
 
 			# Signed URL - GET Request
 			elif request.method in allowed_http_methods_url_signature:
@@ -130,14 +131,13 @@ def api_request(required_permission,
 						str(api_access.secret_key), request.get_full_path()):
 						
 						# Check that API user has access to requested resource
-						try: 
-							if check_userperms(api_access.user):
-								return view(request, *args, **kwargs)
-
-						# If DoesNotExist in permission check, return 404 rather than 403
+						try: upass = check_userperms(api_access.user)
 						except ObjectDoesNotExist: return page_not_found(request)
 
-				except: return permission_denied(request)
+						# If permission, grant access to the resource
+						if upass: return view(request, *args, **kwargs)
+
+				except ApiAccess.DoesNotExist: return permission_denied(request)
 
 			# Signed POST or PUT Request
 			elif request.method in allowed_http_methods_data_signature:
@@ -169,12 +169,11 @@ def api_request(required_permission,
 						if guru_auth.check_signature(str(api_access.secret_key), srequest):
 
 							# Check that API user has access to requested resource
-							try:
-								if check_userperms(api_access.user):
-									return view(request, *args, **kwargs)
-
-							# If DoesNotExist in permission check, return 404 rather than 403
+							try: upass = check_userperms(api_access.user)
 							except ObjectDoesNotExist: return page_not_found(request)
+
+							# If permission grant access to the resource
+							if upass: return view(request, *args, **kwargs)
 
 			return permission_denied(request)
 
