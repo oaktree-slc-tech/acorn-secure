@@ -1,0 +1,3 @@
+# Encryption requirements
+cryptography==1.4
+cffi>=1.7
