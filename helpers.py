@@ -109,7 +109,8 @@ def api_request(required_permission,
 				except ObjectDoesNotExist: return page_not_found(request)
 
 				# If permission, grant access to the resource
-				if upass: return protected_view(request, *args, **kwargs)
+				if upass:
+					return protected_view(request, *args, **kwargs)
 
 			# Signed URL - GET Request
 			elif request.method in allowed_http_methods_url_signature:
@@ -135,7 +136,9 @@ def api_request(required_permission,
 						except ObjectDoesNotExist: return page_not_found(request)
 
 						# If permission, grant access to the resource
-						if upass: return view(request, *args, **kwargs)
+						if upass:
+							request.user = api_access.user
+							return view(request, *args, **kwargs)
 
 				except ApiAccess.DoesNotExist: return permission_denied(request)
 
@@ -173,7 +176,9 @@ def api_request(required_permission,
 							except ObjectDoesNotExist: return page_not_found(request)
 
 							# If permission grant access to the resource
-							if upass: return view(request, *args, **kwargs)
+							if upass:
+								request.user = api_access.user 
+								return view(request, *args, **kwargs)
 
 			return permission_denied(request)
 
