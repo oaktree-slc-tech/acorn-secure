@@ -128,8 +128,9 @@ def api_request(required_permission,
 
 				try:
 					api_access = ApiAccess.objects.get(access_id=access_id)
-					if guru_auth.check_signed_get_url(
-						str(api_access.secret_key), request.get_full_path()):
+					if guru_auth.check_signed_url(
+						str(api_access.secret_key), request.get_full_path(), 
+						method=request.method.upper()):
 						
 						# Check that API user has access to requested resource
 						try: upass = check_userperms(api_access.user)

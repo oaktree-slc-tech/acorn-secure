@@ -99,26 +99,26 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 			and verify the signature it just created
 		'''
 		# Check that the signature method is able to verify valid signature
-		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view')
-		self.assertEqual(True, guru_auth.check_signed_get_url(self.access1.secret_key, testsig))
+		testsig = guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view')
+		self.assertEqual(True, guru_auth.check_signed_url(self.access1.secret_key, testsig))
 
 	def test_GuruAuth_GET_urlsig_invalid(self):
 		'''	Test the capability of the GuruAuth package to reject a bogus URL signature
 		'''
-		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view')
-		self.assertEqual(False, guru_auth.check_signed_get_url(create_token(50), testsig))
+		testsig = guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view')
+		self.assertEqual(False, guru_auth.check_signed_url(create_token(50), testsig))
 
 	def test_GuruAuth_GET_urlsig_check_missing_components(self):
-		''' Ensure that the check_signed_get_url raises the correct errors when missing components
+		''' Ensure that the check_signed_url raises the correct errors when missing components
 		'''
-		self.assertRaises(guru_auth.SignatureMissing, guru_auth.check_signed_get_url, 
+		self.assertRaises(guru_auth.SignatureMissing, guru_auth.check_signed_url, 
 			self.access1.secret_key, '/%r/' % create_token(50))
 
 	def test_GuruAuth_GET_urlsig_expired(self):
 		''' Test the capability of the GuruAuth package to reject an expired URL signature
 		'''
-		testsig = guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view', expires=-15)
-		self.assertRaises(guru_auth.ExpiredSignature, guru_auth.check_signed_get_url, self.access1.secret_key, testsig)
+		testsig = guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view', expires=-15)
+		self.assertRaises(guru_auth.ExpiredSignature, guru_auth.check_signed_url, self.access1.secret_key, testsig)
 
 
 class ApiRequestDecoratorAccessTests(SecureApiTestCase):
@@ -166,7 +166,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		apiview = api_request(lambda user, request, args, kwargs: True)(mview)	# Protected view, always allow access
 		# Create a request for the view using an anonymous user
 		vrequest = self.requestfactory.get(
-			guru_auth.signed_url_get(create_token(25), create_token(50), '/api/view'))
+			guru_auth.create_signed_url(create_token(25), create_token(50), '/api/view'))
 		vrequest.user = AnonymousUser()
 		# Verify that the user was not able to access the view
 		response = apiview(vrequest)
@@ -181,7 +181,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		apiview = api_request(lambda user, request, args, kwargs: True)(mview)	# Protected view, always allow access
 		# Create a request for the view using an anonymous user and URL signature
 		vrequest = self.requestfactory.get(
-			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
 		vrequest.user = AnonymousUser()
 		# Verify that the user was able to access the view
 		response = apiview(vrequest)
@@ -197,14 +197,14 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 		apiview = api_request(lambda user, request, args, kwargs: user.is_superuser)(mview)
 		# Request for view from the super user
 		vrequest = self.requestfactory.get(
-			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
 		vrequest.user = AnonymousUser()
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.content, mview.return_value.content)
 		# Request for view from unprivileged user
 		vrequest2 = self.requestfactory.get(
-			guru_auth.signed_url_get(self.access2.access_id, self.access2.secret_key, '/api/view'))
+			guru_auth.create_signed_url(self.access2.access_id, self.access2.secret_key, '/api/view'))
 		vrequest2.user = AnonymousUser()
 		response2 = apiview(vrequest2)
 		self.assertEqual(response2.status_code, 403)
@@ -413,7 +413,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			allowed_http_methods_url_signature=('DELETE',))(mview)
 		# Create a signed request for the view using an anonymous user and URL signature for DELETE
 		vrequest = self.requestfactory.delete(
-			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'), method='DELETE')
 		vrequest.user = AnonymousUser()
 		# Verify that the user was able to access the view
 		response = apiview(vrequest)
@@ -430,7 +430,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			allowed_http_methods_url_signature=('DELETE',))(mview)
 		# Ensure that requests for GET are denied when GET is not included in the allowed method list
 		vrequest = self.requestfactory.get(
-			guru_auth.signed_url_get(self.access1.access_id, self.access1.secret_key, '/api/view'))
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
 		vrequest.user = AnonymousUser()
 		response = apiview(vrequest)
 		self.assertEqual(response.status_code, 403)
