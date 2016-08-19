@@ -6,31 +6,36 @@ import six
 from six.moves import urllib
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.views.defaults import permission_denied, page_not_found, server_error
+from django.views.defaults import page_not_found, server_error
 from django.template import Context, RequestContext, loader, \
 	Template, TemplateDoesNotExist
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
 
-import guru.auth as guru_auth
-from .models import ApiAccess
-
 from guru.helpers import parse_request, encode_request_META_keyname
+from guru import apisettings as gapicodes
 from guru.views import bad_request
 from guru.errors import ConfigurationError
+import guru.auth as guru_auth
+
+from . import apisettings as sapicodes
+from .models import ApiAccess
 
 
 # Helper data structures
 AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname)) 
 	for keyname in (guru_auth.ACCESS_ID, guru_auth.DATESTAMP_TAG, guru_auth.SIG, guru_auth.SIG_METHOD))
 
+
 # Decorator Functions
 
 def api_request(required_permission, 
 		allowed_http_methods_url_signature=('GET',),
-		allowed_http_methods_data_signature=('POST', 'PUT')):
+		allowed_http_methods_data_signature=('POST', 'PUT'),
+		apiaccess_model=ApiAccess,
+		queryparam_accessid='AccessID'):
 	'''Makes the view CSRF exempt for POST requests and checks
 		the post signature to ensure that it comes from a trusted
 		source
@@ -66,9 +71,14 @@ def api_request(required_permission,
 			By default, only PUT and POST requests can be authenticated via a data signature. Methods defined in
 			allowed_http_methods_data_signature are not allowed to overlap with methods defined in
 			allowed_http_methods_url_signature.
+		@input apiaccess_model (Model subclass which implements ApiAccess API, default=secure.models.ApiAccess):
+			Model which should be used to retrieve the access ID/secret key combination and determine
+			whether the user has access to the requested resource.
+		@input queryparam_accessid (str, default='AccessID'): Querystring parameter which should be used to retrieve
+			the access ID parameter of the request.
 
 		@returns: If the user does not have the permissions required to access 
-			the resource, api_request will return permission_denied, otherwise, it will
+			the resource, api_request will return 403, otherwise, it will
 			return an appropriately wrapped version of the input view.
 	'''
 	# Ensure that methods in allowed_http_methods_url_signature do not 
@@ -85,6 +95,9 @@ def api_request(required_permission,
 		@csrf_exempt
 		@never_cache
 		def _view(request, *args, **kwargs):
+
+			# Response for failed requests
+			apiresponse = { gapicodes.API_STATUS: gapicodes.API_FAIL }
 
 			@csrf_protect
 			@never_cache
@@ -124,10 +137,12 @@ def api_request(required_permission,
 						request.get_full_path())
 
 				# Confirm request and URL signature
-				access_id = queryparams.get('AccessID')
+				access_id = queryparams.get(queryparam_accessid)
 
 				try:
-					api_access = ApiAccess.objects.get(access_id=access_id)
+					api_access = apiaccess_model.objects.get(access_id=access_id)
+					
+					# Check URL signature
 					if guru_auth.check_signed_url(
 						str(api_access.secret_key), request.get_full_path(), 
 						method=request.method.upper()):
@@ -141,7 +156,28 @@ def api_request(required_permission,
 							request.user = api_access.user
 							return view(request, *args, **kwargs)
 
-				except ApiAccess.DoesNotExist: return permission_denied(request)
+						# User does not have access to the requested resource
+						else:
+							apiresponse.update({
+									gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
+									gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_DENIED,
+								})
+
+					# Invalid URL signature
+					else:
+						apiresponse.update({
+								gapicodes.API_ERROR: sapicodes.API_INVALID_URL_SIG,
+								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_URL_SIG,
+							})
+
+
+				# Access ID does not exist
+				except apiaccess_model.DoesNotExist:
+					apiresponse.update({
+							gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
+							gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
+						})
+					return HttpResponseForbidden(json.dumps(apiresponse))
 
 			# Signed POST or PUT Request
 			elif request.method in allowed_http_methods_data_signature:
@@ -167,8 +203,14 @@ def api_request(required_permission,
 
 					if access_id is not None:
 
-						try: api_access = ApiAccess.objects.get(access_id=access_id)
-						except ApiAccess.DoesNotExist: return permission_denied(request)
+						try: api_access = apiaccess_model.objects.get(access_id=access_id)
+						
+						# Access ID does not exist
+						except apiaccess_model.DoesNotExist:
+							return HttpResponseForbidden(json.dumps({
+								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
+								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
+							}))
 
 						if guru_auth.check_signature(str(api_access.secret_key), srequest):
 
@@ -181,7 +223,21 @@ def api_request(required_permission,
 								request.user = api_access.user 
 								return view(request, *args, **kwargs)
 
-			return permission_denied(request)
+							# User does not have access to the requested resource
+							else:
+								apiresponse.update({
+										gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
+										gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_DENIED,
+									})
+
+						# Invalid data signature
+						else:
+							apiresponse.update({
+									gapicodes.API_ERROR: sapicodes.API_INVALID_DATA_SIG,
+									gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_DATA_SIG,
+								})
+
+			return HttpResponseForbidden(json.dumps(apiresponse))
 
 		return wraps(view)(_view)
 

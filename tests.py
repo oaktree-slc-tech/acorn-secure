@@ -7,11 +7,12 @@ from django.http import HttpRequest, HttpResponse
 from django.test import TestCase, RequestFactory
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import signals
 
 import guru.apisettings as gapicodes
 import guru.auth as guru_auth
 from guru.errors import ConfigurationError
-from guru.test import GuruBaseTestCase
+from guru.test import GuruBaseTestCase, mute_signals
 
 from guru.helpers import create_testuser, create_token, encode_request_META_keyname
 
@@ -19,10 +20,12 @@ from .models import ApiAccess
 from .helpers import api_request
 
 
+
 class SecureApiTestCase(GuruBaseTestCase):
 	'''	Base test case which can be used for testing Guru Labs secure API components
 	'''
 
+	@mute_signals(signals.pre_save, signals.post_save)
 	def setUp(self):
 		'''	Setup data and state of application to test secure access decorators
 			1. Setup dummy users: 1 privileged, 1 unprivileged
@@ -413,7 +416,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase):
 			allowed_http_methods_url_signature=('DELETE',))(mview)
 		# Create a signed request for the view using an anonymous user and URL signature for DELETE
 		vrequest = self.requestfactory.delete(
-			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'), method='DELETE')
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view', method='DELETE'))
 		vrequest.user = AnonymousUser()
 		# Verify that the user was able to access the view
 		response = apiview(vrequest)
