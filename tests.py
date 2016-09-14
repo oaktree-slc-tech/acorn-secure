@@ -472,7 +472,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.access1_token = ApiAccessToken.objects.create(user=self.user1, token=create_token(50))
 		self.access2_token = ApiAccessToken.objects.create(user=self.user2, token=create_token(50))
 
-	def test_ApiRequest_multiple_access_credentials_GET(self):
+	def test_ApiRequest_multiple_access_credentials_GET_POST(self):
 		'''	Test api_request permission checking. Request with two types of credentials should
 			trigger a bad request (400).
 		'''
