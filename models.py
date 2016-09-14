@@ -1,22 +1,60 @@
-import random
+import random, six
 
 from django.db import models
 from django.contrib.auth.models import User
 
+from .fields import EncryptedCharField
 
-class ApiAccess(models.Model):
-	'''API IDs and Secret Keys for remote client access to RLabs data'''
-	
+
+class BaseApiAccess(models.Model):
+	'''	API access model providing access_id and secret_key fields. API access models
+		form the foundation of the Guru Labs secure access API and provide a way to validate
+		request data via HMAC-SHA1 signatures.
+	'''
 	access_id = models.CharField(max_length=2048, verbose_name='Access ID', primary_key=True,
-		help_text='Access ID used for making secure API requests')
-	secret_key = models.CharField(max_length=2048, verbose_name='Secret Key',
-		help_text='Secret key used to sign API requests')
+		help_text='Access ID used for making secure API requests.')
+	secret_key = EncryptedCharField(max_length=2048, verbose_name='Secret Key',
+		help_text='Secret key used to sign API requests.')
 	ctime = models.DateTimeField(auto_now=True, verbose_name="Created")
 	user = models.ForeignKey(User, related_name='api')
+
+	class Meta:
+		abstract = True
+
+	def __unicode__(self):
+		return ' : '.join((self.user.username, self.access_id))
+
+
+class BaseApiToken(models.Model):
+	'''	API access model providing a "token" field. API tokens can be selectively used to allow
+		access to Guru Labs resources by outside resources. When attached as a request header,
+		token request bypass the traditional Django authentication mechanisms.
+	'''
+	token = models.CharField(max_length=2048, verbose_name='Access Token', primary_key=True,
+		help_text='API Access Token. This value should be kept secret as it can be used to access this website with your account.')
+	ctime = models.DateTimeField(auto_now=True, verbose_name='Created')
+	user = models.ForeignKey(User, related_name='api_token')
+
+	class Meta:
+		abstract = True
+
+	def __unicode__(self):
+		return ' : '.join((self.user.username), six.u(self.access_id))
+
+
+class ApiAccess(BaseApiAccess):
+	'''	API IDs and Secret Keys for remote client access to Guru Labs data
+	'''
 
 	class Meta:
 		verbose_name = 'API Access'
 		verbose_name_plural = 'Access IDs/Secret Keys'
 
-	def __unicode__(self):
-		return ' : '.join((unicode(self.user), self.access_id))
+
+class ApiAccessToken(BaseApiToken):
+	'''	API tokens for remote client access to Guru Labs data
+	'''
+
+	class Meta:
+		verbose_name = 'API Access Token'
+		verbose_name_plural = 'API Access Tokens'
