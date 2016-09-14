@@ -14,7 +14,7 @@ from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
 
-from guru.helpers import parse_request, encode_request_META_keyname
+from guru.helpers import parse_request, encode_request_META_keyname, operation_results
 from guru import apisettings as gapicodes
 from guru.views import bad_request
 from guru.errors import ConfigurationError
@@ -38,7 +38,7 @@ def api_request(required_permission,
 		apiaccess_model=ApiAccess,
 		apiaccess_token_model=None,
 		queryparam_accessid=sapicodes.API_ACCESS_ID_QUERY_PARAM,
-		queryparams_accesstoken=None,
+		queryparam_accesstoken=None,
 		request_header_accesstoken=None):
 	'''Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
 		comes from a trusted source. Two access methods are supported:
@@ -128,6 +128,52 @@ def api_request(required_permission,
 				raise TypeError('required_permission must either be a callable function or string')
 
 			
+			# Ensure that only one set of access credentials are in use for the request
+
+
+			# Determine if the user is attempting to use an access token and a signed URL
+			if (request.GET.get(queryparam_accessid) and request.GET.get(queryparam_accesstoken)) \
+				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or '')) 
+					and request.GET.get(queryparam_accessid)):
+				apiresponse.update({
+						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
+						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_ACCESS_TOKEN,
+					})
+				return operation_results(apiresponse, badrequest=True)
+
+			# Determine if the user is attempting to use an access token and a data signature
+			elif (request.GET.get(queryparam_accesstoken) 
+					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID))) \
+				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or ''))
+					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID))):
+				apiresponse.update({
+						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
+						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_ACCESS_TOKEN,
+					})
+				return operation_results(apiresponse, badrequest=True)
+
+			# Determine if the user is attempting to use a signed URL and a data signature
+			elif request.GET.get(queryparam_accessid) \
+				and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID)):
+				apiresponse.update({
+						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
+						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_URL_ACCESS_ID_HEADER,
+					})
+				return operation_results(apiresponse, badrequest=True)
+
+			# Determine if the user is attempting to use a token in the URL and in the headers
+			elif request.GET.get(queryparam_accesstoken) \
+				and request.META.get(encode_request_META_keyname(request_header_accesstoken or '')):
+				apiresponse.update({
+						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
+						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_TOKEN_URL_ACCESS_TOKEN_HEADER,
+					})
+				return operation_results(apiresponse, badrequest=True)
+
+
+			# Process request and determine resource access
+			
+			
 			# Request from authenticated and active user
 			if request.user.is_active and request.user.is_authenticated():
 
@@ -192,7 +238,6 @@ def api_request(required_permission,
 									gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_URL_SIG,
 								})
 
-
 					# Access ID does not exist
 					except apiaccess_model.DoesNotExist:
 						apiresponse.update({
@@ -209,7 +254,12 @@ def api_request(required_permission,
 
 				# Try to parse the request body to JSON
 				try: srequest = parse_request(request.body)
-				except: return bad_request(request)
+				except Exception as err:
+					apiresponse.update({
+							gapicodes.API_ERROR: gapicodes.API_PARSE_ERROR,
+							'details': '%s' % err,
+						})
+					return operation_results(apiresponse, badrequest=True)
 
 				if srequest:
 
@@ -271,8 +321,8 @@ def api_request(required_permission,
 			if apiaccess_token_model and request.method in allowed_http_methods_token_access:
 
 				# Retrieve the access token from the query parameters or headers
-				if queryparams_accesstoken and request.GET.get(queryparams_accesstoken):
-					atoken = request.GET.get(queryparams_accesstoken)
+				if queryparam_accesstoken and request.GET.get(queryparam_accesstoken):
+					atoken = request.GET.get(queryparam_accesstoken)
 				elif request_header_accesstoken and request.META.get(
 					encode_request_META_keyname(request_header_accesstoken)):
 					atoken = request.META.get(encode_request_META_keyname(request_header_accesstoken))

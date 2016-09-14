@@ -91,9 +91,11 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 		testdict = dict((create_token(10), create_token(25)) for i in  range(0, 3))
 		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
 		testdict_secure_str = json.dumps(testdict_secure, sort_keys=True)
+		
 		# Check data structure data
 		self.assertEqual(guru_auth.check_signature(self.access1.secret_key, 
 			json.loads(testdict_secure_str)), True)
+		
 		# Tamper with data structure, attempt to verify signature a second time
 		testdict_secure[testdict.keys()[0]] = create_token(25)
 		testdict_modified_str = json.dumps(testdict_secure, sort_keys=True)
@@ -330,7 +332,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 		self.assertEqual(response.status_code, 403)
 
 	def test_ApiRequest_header_signature_data_tampering(self):
-		'''	Test api-request signature checking (via a header signature): The user provides a correct access ID and
+		'''	Test api_request signature checking (via a header signature): The user provides a correct access ID and
 			the correct secret key associated with the account. Without modifying data, ensure that the api_request
 			wrapper correctly authenticates request. One of the data properties is then modified and submitted to the view.
 			Ensure that the change is detected. Expected results: first request, allow (200); second request,
@@ -470,6 +472,96 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.access1_token = ApiAccessToken.objects.create(user=self.user1, token=create_token(50))
 		self.access2_token = ApiAccessToken.objects.create(user=self.user2, token=create_token(50))
 
+	def test_ApiRequest_multiple_access_credentials_GET(self):
+		'''	Test api_request permission checking. Request with two types of credentials should
+			trigger a bad request (400).
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: True,
+			allowed_http_methods_token_access=('GET',),
+			apiaccess_token_model=ApiAccessToken,
+			queryparam_accesstoken=sapicodes.API_ACCESS_TOKEN_QUERY_PARAM,
+			request_header_accesstoken='token')(mview)
+
+		# Create a GET request for the view with both a URL access token and a URL signature
+		vrequest_GET = self.requestfactory.get(
+			merge_url_querystring(
+				guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'), {
+					sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token,
+				}, query_lowercase=False))
+		vrequest_GET.user = AnonymousUser()
+
+		# Verify that the request was blocked and a bad request was returned
+		response_GET = apiview(vrequest_GET)
+		self.assertEqual(response_GET.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET.content)
+
+		# Create a GET request for the view with a header access token and a data signature
+		vrequest_GET2 = self.requestfactory.get(
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
+		vrequest_GET2.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_GET2, { 'token': self.access1_token.token })
+
+		# Verify that the request was blocked and that a bad request was returned
+		response_GET2 = apiview(vrequest_GET2)
+		self.assertEqual(response_GET2.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET2.content)
+
+		# Create a test structure for testing data signature logic
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
+
+		# Create a POST request for the view with a URL access token and a data signature
+		vrequest_POST = self.requestfactory.post(
+			merge_url_querystring('/api/view', {
+					sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token
+				}, query_lowercase=False),
+			json.dumps(testdict, sort_keys=True), content_type='application/json')
+		vrequest_POST.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_POST, sig)
+
+		# Verify that the request was blocked and a bad request was returned
+		response_POST = apiview(vrequest_POST)
+		self.assertEqual(response_POST.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST.content, 
+			msg='Expected error codes not present in response. View response: %r' % response_POST.content)
+
+		# Create a POST request for the view with a header access token and a data signature
+		vrequest_POST2 = self.requestfactory.post('/api/view', 
+			json.dumps(testdict, sort_keys=True), content_type='application/json')
+		vrequest_POST2.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_POST2, sig)
+		self.attachRequestFactoryHeaders(vrequest_POST2, { 'token': self.access1_token.token })
+
+		# Verify that the request was blocked and a bad request was returned
+		response_POST2 = apiview(vrequest_POST2)
+		self.assertEqual(response_POST2.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST2.content)
+
+		# Create a request for the view with a signed URL and signature components attached as headers
+		vrequest_POST3 = self.requestfactory.post(
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'),
+			json.dumps(testdict, sort_keys=True), content_type='application/json')
+		vrequest_POST3.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_POST3, sig)
+
+		# Verify that the request was blocked and a bad request was returned
+		response_POST3 = apiview(vrequest_POST3)
+		self.assertEqual(response_POST3.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST3.content)
+
+		# Create a GET request for the view with access tokens attached to both the URL and attached as a header
+		vrequest_GET3 = self.requestfactory.get(merge_url_querystring('/api/view', {
+				sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token
+			}, query_lowercase=False))
+		vrequest_GET3.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_GET3, { 'token': self.access1_token.token })
+
+		# Verify that the request was blocked and a bad request was returned
+		response_GET3 = apiview(vrequest_GET3)
+		self.assertEqual(response_GET3.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET3.content)
+
 	def test_ApiRequest_valid_user_token_signature_GET_POST(self):
 		'''	Test api_request permission checking. User with permission attempts to view a view
 			using a valid access token. Expected result: view access verified via mock object.
@@ -478,7 +570,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		apiview = api_request(lambda user, request, args, kwargs: True,
 			allowed_http_methods_token_access=('GET','POST'),
 			apiaccess_token_model=ApiAccessToken,
-			queryparams_accesstoken=sapicodes.API_ACCESS_TOKEN_QUERY_PARAM)(mview)
+			queryparam_accesstoken=sapicodes.API_ACCESS_TOKEN_QUERY_PARAM)(mview)
 
 		# Create a GET request for the view
 		vrequest_GET_token = self.requestfactory.get(
@@ -517,7 +609,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.assertEqual(response_GET_url.status_code, 200)
 		self.assertEqual(response_GET_url.content, mview.return_value.content)
 
-		# Create a signed POSt request for the view to ensure that the view is accessible via
+		# Create a signed POST request for the view to ensure that the view is accessible via
 		# a data signature
 		sig1 = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, 
 			testdict, sigdata_only=True)
@@ -529,4 +621,3 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		response_POST_sig = apiview(vrequest_POST_sig)
 		self.assertEqual(response_POST_sig.status_code, 200)
 		self.assertEqual(response_POST_sig.content, mview.return_value.content)
-		
