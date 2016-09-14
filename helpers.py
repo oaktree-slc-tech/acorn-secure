@@ -34,11 +34,23 @@ AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname))
 def api_request(required_permission, 
 		allowed_http_methods_url_signature=('GET',),
 		allowed_http_methods_data_signature=('POST', 'PUT'),
+		allowed_http_methods_token_access=None,
 		apiaccess_model=ApiAccess,
-		queryparam_accessid='AccessID'):
-	'''Makes the view CSRF exempt for POST requests and checks
-		the post signature to ensure that it comes from a trusted
-		source
+		apiaccess_token_model=None,
+		queryparam_accessid=sapicodes.API_ACCESS_ID_QUERY_PARAM,
+		queryparams_accesstoken=None,
+		request_header_accesstoken=None):
+	'''Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
+		comes from a trusted source. Two access methods are supported:
+
+		* HMAC-SHA1 signature access. The signature may be applied to a URL or to the request data. 
+			The signature is calculated from a secret key, associated with an Access ID.
+		* Token access. Tokens are unique strings assigned to users that, when attached to a request
+			via a URL parameter or request header, allows the request to bypass the normal authentication
+			procedure. By default, token access is disabled. To enable for a specific view, 
+			an apiaccess_token_model must be provided along with a iterable of allowed http methods,
+			a query parameter (if passing the token via the URL is desired), and a request header 
+			(if passing the token via the request header is desired).
 
 		@input required_permission (function or string): Required permission may be
 			either a Django permissions string or a callable function
@@ -63,30 +75,31 @@ def api_request(required_permission,
 
 		@input allowed_http_methods_url_signature (tuple, default=tuple('GET')): A tuple or list of http
 			methods which can be authenticated via a URL signature (rather than a body/header signature).
-			By default, only GET requests can be authenticated via a URL signature. Methods defined in
-			allowed_http_methods_url_signature are not allowed to overlap with methods defined in 
-			allowed_http_methods_data_signature.
+			By default, only GET requests can be authenticated via a URL signature.
 		@input allowed_http_methods_data_signature (tuple, default=tuple('POST', 'PUT')): A tuple or list of
 			http methods which can be authenticated via a data signature (rather than a URL signature).
-			By default, only PUT and POST requests can be authenticated via a data signature. Methods defined in
-			allowed_http_methods_data_signature are not allowed to overlap with methods defined in
-			allowed_http_methods_url_signature.
-		@input apiaccess_model (Model subclass which implements ApiAccess API, default=secure.models.ApiAccess):
+			By default, only PUT and POST requests can be authenticated via a data signature.
+		
+		@input apiaccess_model (Model subclass which implements BaseApiAccess API, default=secure.models.ApiAccess):
 			Model which should be used to retrieve the access ID/secret key combination and determine
 			whether the user has access to the requested resource.
+		@input apiaccess_token_model (Model subclass which implements the BaseApiToken API, default=None): 
+			Model which should be used to retrieve access tokens from and determine whether the user has access
+			to the requested resource. When the model is None, token access is disabled.
+		
 		@input queryparam_accessid (str, default='AccessID'): Querystring parameter which should be used to retrieve
-			the access ID parameter of the request.
+			the access ID parameter from the request.
+		@input queryparam_accesstoken (str, default=None): Querystring parameter which should be used to retrieve
+			the access token parameter from the request. When None, token access is disabled.
+
+		@input request_header_accesstoken (str, default=None): HTTP header which should be used to retrieve
+			the access token from a request. When None, token access is disabled.
 
 		@returns: If the user does not have the permissions required to access 
 			the resource, api_request will return 403, otherwise, it will
 			return an appropriately wrapped version of the input view.
 	'''
-	# Ensure that methods in allowed_http_methods_url_signature do not 
-	# overlap with methods in allowed_http_methods_data_signature
-	if len(set(allowed_http_methods_data_signature).intersection(set(allowed_http_methods_url_signature))) > 0:
-		raise ConfigurationError(('Unable to create view decorator, there is an overlap between '
-			+ 'data signature methods and URL signature methods. %s appear in both lists.')
-			% (', '.join(set(allowed_http_methods_data_signature).intersection(set(allowed_http_methods_url_signature)))))
+	allowed_http_methods_token_access = allowed_http_methods_token_access or tuple()
 
 	def decorator(view):
 
@@ -114,6 +127,7 @@ def api_request(required_permission,
 					return suser.has_perm(required_permission)
 				raise TypeError('required_permission must either be a callable function or string')
 
+			
 			# Request from authenticated and active user
 			if request.user.is_active and request.user.is_authenticated():
 
@@ -125,8 +139,12 @@ def api_request(required_permission,
 				if upass:
 					return protected_view(request, *args, **kwargs)
 
-			# Signed URL - GET Request
-			elif request.method in allowed_http_methods_url_signature:
+				# Session authentication/permission check failed
+				return HttpResponseForbidden(json.dumps(apiresponse))
+
+			
+			# Signed URL
+			if request.method in allowed_http_methods_url_signature:
 
 				# Retrieve query string parameters
 				if request.method == 'GET':
@@ -136,51 +154,58 @@ def api_request(required_permission,
 					queryparams = guru_auth.signed_get_url_signature_components(
 						request.get_full_path())
 
-				# Confirm request and URL signature
+				
+				# Retrieve access ID from the query string parameters
 				access_id = queryparams.get(queryparam_accessid)
 
-				try:
-					api_access = apiaccess_model.objects.get(access_id=access_id)
-					
-					# Check URL signature
-					if guru_auth.check_signed_url(
-						str(api_access.secret_key), request.get_full_path(), 
-						method=request.method.upper()):
+				if access_id is not None:
+
+					# Confirm request and URL signature
+					try:
+						api_access = apiaccess_model.objects.get(access_id=access_id)
 						
-						# Check that API user has access to requested resource
-						try: upass = check_userperms(api_access.user)
-						except ObjectDoesNotExist: return page_not_found(request)
+						# Check URL signature
+						if guru_auth.check_signed_url(
+							str(api_access.secret_key), request.get_full_path(), 
+							method=request.method.upper()):
+							
+							# Check that API user has access to requested resource
+							try: upass = check_userperms(api_access.user)
+							except ObjectDoesNotExist: return page_not_found(request)
 
-						# If permission, grant access to the resource
-						if upass:
-							request.user = api_access.user
-							return view(request, *args, **kwargs)
+							# If permission, grant access to the resource
+							if upass:
+								request.user = api_access.user
+								return view(request, *args, **kwargs)
 
-						# User does not have access to the requested resource
+							# User does not have access to the requested resource
+							else:
+								apiresponse.update({
+										gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
+										gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_DENIED,
+									})
+
+						# Invalid URL signature
 						else:
 							apiresponse.update({
-									gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
-									gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_DENIED,
+									gapicodes.API_ERROR: sapicodes.API_INVALID_URL_SIG,
+									gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_URL_SIG,
 								})
 
-					# Invalid URL signature
-					else:
+
+					# Access ID does not exist
+					except apiaccess_model.DoesNotExist:
 						apiresponse.update({
-								gapicodes.API_ERROR: sapicodes.API_INVALID_URL_SIG,
-								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_URL_SIG,
+								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
+								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
 							})
-
-
-				# Access ID does not exist
-				except apiaccess_model.DoesNotExist:
-					apiresponse.update({
-							gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
-							gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
-						})
+					
+					# Signed URL access failed	
 					return HttpResponseForbidden(json.dumps(apiresponse))
 
-			# Signed POST or PUT Request
-			elif request.method in allowed_http_methods_data_signature:
+			
+			# Data Signature (included in body or headers)
+			if request.method in allowed_http_methods_data_signature:
 
 				# Try to parse the request body to JSON
 				try: srequest = parse_request(request.body)
@@ -191,7 +216,8 @@ def api_request(required_permission,
 					# Check request headers (META) for access credentials
 					if all(map(lambda metakey: request.META.get(metakey), AUTH_META_KEYNAMES.values())):
 						access_id = request.META.get(AUTH_META_KEYNAMES.get(guru_auth.ACCESS_ID))
-						# Add authentication components to body for verification
+						
+						# Create credentials dictionary for authentication
 						srequest.update(guru_auth.credentials2json(
 							access_id,
 							request.META.get(AUTH_META_KEYNAMES.get(guru_auth.DATESTAMP_TAG)),
@@ -237,6 +263,54 @@ def api_request(required_permission,
 									gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_DATA_SIG,
 								})
 
+						# Data signature failed
+						return HttpResponseForbidden(json.dumps(apiresponse))
+
+			
+			# Token Access
+			if apiaccess_token_model and request.method in allowed_http_methods_token_access:
+
+				# Retrieve the access token from the query parameters or headers
+				if queryparams_accesstoken and request.GET.get(queryparams_accesstoken):
+					atoken = request.GET.get(queryparams_accesstoken)
+				elif request_header_accesstoken and request.META.get(
+					encode_request_META_keyname(request_header_accesstoken)):
+					atoken = request.META.get(encode_request_META_keyname(request_header_accesstoken))
+				else: atoken = None
+
+				if atoken:
+
+					try:
+						atoken_apiaccess = apiaccess_token_model.objects.get(pk=atoken)
+
+						# Check that the API user has access to the requested resource
+						try: upass = check_userperms(atoken_apiaccess.user)
+						except ObjectDoesNotExist: return page_not_found(request)
+
+						# If permission, grant access to the resource
+						if upass:
+							request.user = atoken_apiaccess.user
+							return view(request, *args, **kwargs)
+
+						# User does not have access to the request resource
+						else:
+							apiresponse.update({
+									gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
+									gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_DENIED,
+								})
+
+					# Access token does not exist
+					except apiaccess_token_model.DoesNotExist:
+						apiresponse.update({
+								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_TOKEN,
+								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_TOKEN,
+							})
+
+					# Access token access failed
+					return HttpResponseForbidden(json.dumps(apiresponse)) 
+
+
+			# All access methods failed, return 403
 			return HttpResponseForbidden(json.dumps(apiresponse))
 
 		return wraps(view)(_view)

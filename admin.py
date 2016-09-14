@@ -10,4 +10,7 @@ from .models import ApiAccess
 class ApiAccessAdmin(admin.ModelAdmin):
 	list_display= ('user', 'access_id', 'ctime')
 
-admin.site.register(ApiAccess, ApiAccessAdmin)
+
+class ApiAccessTokenAdmin(admin.ModelAdmin):
+	list_display = ('user', 'token', 'ctime')
+
