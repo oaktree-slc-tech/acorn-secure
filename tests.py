@@ -562,12 +562,12 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.assertEqual(response_GET3.status_code, 400)
 		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET3.content)
 
-	def test_ApiRequest_valid_user_token_signature_GET_POST(self):
+	def test_ApiRequest_valid_user_url_token_signature_GET_POST(self):
 		'''	Test api_request permission checking. User with permission attempts to view a view
 			using a valid access token. Expected result: view access verified via mock object.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request, args, kwargs: True,
+		apiview = api_request(lambda user, request, args, kwargs: user.pk == self.user1.pk,
 			allowed_http_methods_token_access=('GET','POST'),
 			apiaccess_token_model=ApiAccessToken,
 			queryparam_accesstoken=sapicodes.API_ACCESS_TOKEN_QUERY_PARAM)(mview)
@@ -586,7 +586,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 				% response_GET_token.content)
 		self.assertEqual(response_GET_token.content, mview.return_value.content)
 
-		# Create a POST request for the view
+		# Validate that the data can be retrieved via a URL token
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		vrequest_POST_token = self.requestfactory.post(merge_url_querystring('/api/view', {
 					sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token
@@ -623,12 +623,12 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.assertEqual(response_POST_sig.content, mview.return_value.content)
 
 	def test_ApiRequest_token_disabled_GET(self):
-		'''	Test api_request permission checking. User with permission attempts to view a view
+		'''	Test api_request permission checking. User with permission attempts to access a view
 			using valid access tokens, but where token access has been turned of. Expected result:
 			view access denied via tokens.
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
-		apiview = api_request(lambda user, request, args, kwargs: True)(mview)
+		apiview = api_request(lambda user, request, args, kwargs: user.pk == self.user1.pk)(mview)
 
 		# Create a token GET request (URL) for the view
 		vrequest_GET_token_URL = self.requestfactory.get(
@@ -651,3 +651,65 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was denied
 		response_GET_token_header = apiview(vrequest_GET_token_header)
 		self.assertEqual(response_GET_token_header.status_code, 403)
+
+	def test_ApiRequest_token_headers_valid(self):
+		'''	Test api_request permission checking. User with permission attempts to access a view
+			using valid access tokens. (Token delivered via the request headers.)
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: user.pk == self.user1.pk,
+			allowed_http_methods_token_access=('GET',),
+			apiaccess_token_model=ApiAccessToken,
+			request_header_accesstoken='token')(mview)
+
+		# Create a token GET request (header) for the view
+		vrequest_GET_token = self.requestfactory.get('/api/view')
+		vrequest_GET_token.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_GET_token, { 'token': self.access1_token.token })
+
+		# Verify that the request was able to access the resource
+		vresponse_GET_token = apiview(vrequest_GET_token)
+		self.assertEqual(vresponse_GET_token.status_code, 200)
+		self.assertEqual(vresponse_GET_token.content, mview.return_value.content)
+
+		# Create a token GET request (header) for a non-authorized user
+		vrequest_GET_token_unauthorized = self.requestfactory.get('/api/view')
+		vrequest_GET_token_unauthorized.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_GET_token_unauthorized, { 'token': self.access2_token.token })
+
+		# Verify that the request is denied
+		response_GET_token_unauthorized = apiview(vrequest_GET_token_unauthorized)
+		self.assertEqual(response_GET_token_unauthorized.status_code, 403)
+
+	def test_ApiRequest_token_body_valid(self):
+		'''	Test api_request permission checking. User with permission attempts to access a view
+			using valid access token. (Token delievered via the request body.)
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: user.pk == self.user1.pk,
+			allowed_http_methods_token_access=('POST',),
+			apiaccess_token_model=ApiAccessToken,
+			request_body_accesstoken='token')(mview)
+
+		# Create a token GET request (header) for the view
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict.update({ 'token': self.access1_token.token })
+		vrequest_POST_body = self.requestfactory.post('/api/view', 
+			json.dumps(testdict), content_type='application/json')
+		vrequest_POST_body.user = AnonymousUser()
+
+		# Verify that the view is accessible via a body token
+		response_POST_body = apiview(vrequest_POST_body)
+		self.assertEqual(response_POST_body.status_code, 200)
+		self.assertEqual(response_POST_body.content, mview.return_value.content)
+
+		# Create a token POST request (body) for a non-authorized user
+		testdict_unauthorized = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		testdict_unauthorized.update({ 'token': self.access2_token.token })
+		vrequest_POST_token_unauthorized = self.requestfactory.post('/api/view',
+			json.dumps(testdict_unauthorized), content_type='application/json')
+		vrequest_POST_token_unauthorized.user = AnonymousUser()
+
+		# Verify that request is denied
+		response_POST_token_unauthorized = apiview(vrequest_POST_token_unauthorized)
+		self.assertEqual(response_POST_token_unauthorized.status_code, 403)

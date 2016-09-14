@@ -21,6 +21,13 @@ API_ERROR_ACCESS_ID_ACCESS_TOKEN = 'Invalid access credentials, the request cont
 API_ERROR_ACCESS_ID_URL_ACCESS_ID_HEADER = 'Invalid access credentials, the request contains access ID and signature components in both the URL and attached to the request as headers. Only one set of credentials should be attached to the request.'
 API_ERROR_ACCESS_TOKEN_URL_ACCESS_TOKEN_HEADER = 'Invalid access credentials, the request contains access tokens in both the URL and attached to the request as headers. Only one set of credentials should be attached to the request.'
 
+
 # Query Parameters
 API_ACCESS_ID_QUERY_PARAM = 'AccessID'
 API_ACCESS_TOKEN_QUERY_PARAM = 'AccessToken'
+
+
+# Access Token and Access ID Defaults
+API_ACCESS_ID_LENGTH = 20
+API_ACCESS_SECRET_KEY_LENGTH = 50
+API_ACCESS_TOKEN_LENGTH = API_ACCESS_SECRET_KEY_LENGTH

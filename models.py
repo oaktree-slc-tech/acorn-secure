@@ -33,7 +33,7 @@ class BaseApiToken(models.Model):
 	token = models.CharField(max_length=2048, verbose_name='Access Token', primary_key=True,
 		help_text='API Access Token. This value should be kept secret as it can be used to access this website with your account.')
 	ctime = models.DateTimeField(auto_now=True, verbose_name='Created')
-	user = models.ForeignKey(User, related_name='api_token')
+	user = models.ForeignKey(User, related_name='api_tokens')
 
 	class Meta:
 		abstract = True
