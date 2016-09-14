@@ -621,3 +621,33 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		response_POST_sig = apiview(vrequest_POST_sig)
 		self.assertEqual(response_POST_sig.status_code, 200)
 		self.assertEqual(response_POST_sig.content, mview.return_value.content)
+
+	def test_ApiRequest_token_disabled_GET(self):
+		'''	Test api_request permission checking. User with permission attempts to view a view
+			using valid access tokens, but where token access has been turned of. Expected result:
+			view access denied via tokens.
+		'''
+		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
+		apiview = api_request(lambda user, request, args, kwargs: True)(mview)
+
+		# Create a token GET request (URL) for the view
+		vrequest_GET_token_URL = self.requestfactory.get(
+			merge_url_querystring('/api/view', {
+					sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token,
+				}, query_lowercase=False))
+		vrequest_GET_token_URL.user = AnonymousUser()
+
+		# Verify that the request was denied
+		response_GET_token_url = apiview(vrequest_GET_token_URL)
+		self.assertEqual(response_GET_token_url.status_code, 403)
+
+		# Create a token GET request for the view (header)
+		vrequest_GET_token_header = self.requestfactory.get('/api/view')
+		vrequest_GET_token_header.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_GET_token_header, {
+				'token': self.access1_token.token,
+			})
+
+		# Verify that the request was denied
+		response_GET_token_header = apiview(vrequest_GET_token_header)
+		self.assertEqual(response_GET_token_header.status_code, 403)
