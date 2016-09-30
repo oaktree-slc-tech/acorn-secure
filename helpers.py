@@ -167,8 +167,8 @@ def api_request(required_permission,
 					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or ''))) \
 				or (request.GET.get(queryparam_accesstoken) and auth_rdata.get(guru_auth.ACCESS_ID)) \
 				or (auth_rdata.get(request_body_accesstoken) and auth_rdata.get(guru_auth.ACCESS_ID)) \
-				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or '') 
-					and auth_rdata.get(guru_auth.ACCESS_ID))):
+				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or '')) 
+					and auth_rdata.get(guru_auth.ACCESS_ID)):
 				apiresponse.update({
 						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
 						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_ACCESS_TOKEN,
