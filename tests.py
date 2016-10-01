@@ -1,5 +1,5 @@
 # RLabs Secure Access API - Unit and Integration Tests
-import sys, logging, json, six
+import sys, logging, json, six, copy
 import mock
 from guru import unittest
 
@@ -478,10 +478,17 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		'''
 		mview = mock.Mock(__name__=create_token(15), return_value=HttpResponse(create_token(50)))
 		apiview = api_request(lambda user, request, args, kwargs: True,
-			allowed_http_methods_token_access=('GET',),
+			allowed_http_methods_url_signature=('GET',),
+			allowed_http_methods_data_signature=('POST', 'PUT'),
+			allowed_http_methods_token_access=('GET', 'POST'),
 			apiaccess_token_model=ApiAccessToken,
 			queryparam_accesstoken=sapicodes.API_ACCESS_TOKEN_QUERY_PARAM,
-			request_header_accesstoken='token')(mview)
+			request_header_accesstoken='token',
+			request_body_accesstoken='token')(mview)
+		
+		# Create a test structure for testing data signature logic
+		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
+		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
 
 		# Create a GET request for the view with both a URL access token and a URL signature
 		vrequest_GET = self.requestfactory.get(
@@ -495,7 +502,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		response_GET = apiview(vrequest_GET)
 		self.assertEqual(response_GET.status_code, 400)
 		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET.content)
-
+		
 		# Create a GET request for the view with a header access token and a data signature
 		vrequest_GET2 = self.requestfactory.get(
 			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
@@ -507,9 +514,6 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.assertEqual(response_GET2.status_code, 400)
 		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET2.content)
 
-		# Create a test structure for testing data signature logic
-		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
-		sig = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict, sigdata_only=True)
 
 		# Create a POST request for the view with a URL access token and a data signature
 		vrequest_POST = self.requestfactory.post(
@@ -561,7 +565,71 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		response_GET3 = apiview(vrequest_GET3)
 		self.assertEqual(response_GET3.status_code, 400)
 		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET3.content)
+		
+		# Create a post request with a signed URL and access token in body.
+		testdict_POST4 = copy.deepcopy(testdict)
+		testdict_POST4.update({ 'token': self.access1_token.token })
+		vrequest_POST4 = self.requestfactory.post(
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'),
+			json.dumps(testdict_POST4, sort_keys=True), content_type='application/json')
+		vrequest_POST4.user = AnonymousUser()
+		
+		response_POST4 = apiview(vrequest_POST4)
+		self.assertEqual(response_POST4.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST4.content)
 
+		# Create a post request with a signed URL and signed Body token (access token)
+		testdict_POST5 = copy.deepcopy(testdict)
+		testdict_POST5.update(sig)
+		vrequest_POST5 = self.requestfactory.post(
+			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'),
+			json.dumps(testdict_POST5, sort_keys=True), content_type='application/json')
+		vrequest_POST5.user = AnonymousUser()
+		
+		response_POST5 = apiview(vrequest_POST5)
+		self.assertEqual(response_POST5.status_code, 400,
+			msg='Unexpected status code, expected code 400, received code %r. Message response: %r'
+				% (response_POST5.status_code, response_POST5.content))
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST5.content)
+		
+		# Create a post request with a URL token and signed Body token (access token)
+		testdict_POST6 = copy.deepcopy(testdict)
+		testdict_POST6.update(sig)
+		vrequest_POST6 =  self.requestfactory.post(
+			merge_url_querystring('/api/view', {
+					sapicodes.API_ACCESS_TOKEN_QUERY_PARAM: self.access1_token.token
+				}, query_lowercase=False),
+			json.dumps(testdict_POST6, sort_keys=True), content_type='application/json')
+		vrequest_POST6.user = AnonymousUser()
+		
+		response_POST6 = apiview(vrequest_POST6)
+		self.assertEqual(response_POST6.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST6.content)
+		
+		# Create a post request with a Header token and signed header token (access token)
+		testdict_POST7 = copy.deepcopy(testdict)
+		testdict_POST7.update(sig)
+		vrequest_POST7 = self.requestfactory.post('/api/view', 
+			json.dumps(testdict_POST7, sort_keys=True), content_type='application/json')
+		vrequest_POST7.user = AnonymousUser()
+		self.attachRequestFactoryHeaders(vrequest_POST7, {'token': self.access1_token.token})
+		
+		response_POST7 = apiview(vrequest_POST7)
+		self.assertEqual(response_POST7.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST7.content)
+		
+		# Create a post request with a Body signature and Body token (access token)
+		testdict_POST8 = copy.deepcopy(testdict)
+		testdict_POST8.update(sig)
+		testdict_POST8.update({'token': self.access1_token.token})
+		vrequest_POST8 = self.requestfactory.post('/api/view', 
+			json.dumps(testdict_POST8, sort_keys=True), content_type='application/json')
+		vrequest_POST8.user = AnonymousUser()
+		
+		response_POST8 = apiview(vrequest_POST8)
+		self.assertEqual(response_POST8.status_code, 400)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST8.content)
+		
 	def test_ApiRequest_valid_user_url_token_signature_GET_POST(self):
 		'''	Test api_request permission checking. User with permission attempts to view a view
 			using a valid access token. Expected result: view access verified via mock object.
