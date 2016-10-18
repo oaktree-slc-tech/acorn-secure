@@ -398,7 +398,14 @@ def api_request(required_permission,
 					return HttpResponseForbidden(json.dumps(apiresponse)) 
 
 
+			# Missing or invalid access credentials 
+                        
+
 			# All access methods failed, return 403
+			apiresponse.update({
+					gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
+					gapicodes.API_MESSAGE: sapicodes.API_ERROR_MISSING_CREDENTIALS,
+				})
 			return HttpResponseForbidden(json.dumps(apiresponse))
 
 		return wraps(view)(_view)
