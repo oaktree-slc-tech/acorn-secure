@@ -14,8 +14,9 @@ from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
 
-from guru.helpers import parse_request, encode_request_META_keyname, operation_results
 from guru import apisettings as gapicodes
+from guru.helpers import parse_request, encode_request_META_keyname, operation_results
+from guru.helpers.compatability import guru_page_not_found
 from guru.views import bad_request
 from guru.errors import ConfigurationError, ParseError
 import guru.auth as guru_auth
@@ -215,7 +216,8 @@ def api_request(required_permission,
 
 				# Check that API user has access to requested resource
 				try: upass = check_userperms(request.user)
-				except ObjectDoesNotExist: return page_not_found(request)
+				except ObjectDoesNotExist as err:
+					return guru_page_not_found(request, err)
 
 				# If permission, grant access to the resource
 				if upass:
@@ -253,7 +255,8 @@ def api_request(required_permission,
 							
 							# Check that API user has access to requested resource
 							try: upass = check_userperms(api_access.user)
-							except ObjectDoesNotExist: return page_not_found(request)
+							except ObjectDoesNotExist as err:
+								return guru_page_not_found(request, err)
 
 							# If permission, grant access to the resource
 							if upass:
@@ -328,7 +331,8 @@ def api_request(required_permission,
 
 							# Check that API user has access to requested resource
 							try: upass = check_userperms(api_access.user)
-							except ObjectDoesNotExist: return page_not_found(request)
+							except ObjectDoesNotExist as err:
+								return guru_page_not_found(request, err)
 
 							# If permission grant access to the resource
 							if upass:
@@ -373,7 +377,8 @@ def api_request(required_permission,
 
 						# Check that the API user has access to the requested resource
 						try: upass = check_userperms(atoken_apiaccess.user)
-						except ObjectDoesNotExist: return page_not_found(request)
+						except ObjectDoesNotExist as err:
+							return guru_page_not_found(request, err)
 
 						# If permission, grant access to the resource
 						if upass:
