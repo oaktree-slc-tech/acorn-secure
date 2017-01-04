@@ -15,7 +15,8 @@ from guru.errors import ConfigurationError
 from guru.test import GuruBaseTestCase, mute_signals, attach_request_factory_headers, \
 	AttachRequestFactoryHeadersMixin
 
-from guru.helpers import create_testuser, create_token, encode_request_META_keyname
+from guru.helpers import create_token, encode_request_META_keyname
+from guru.helpers.user import create_testuser
 from guru.helpers.utils.urls import merge_url_querystring
 
 from . import apisettings as sapicodes
