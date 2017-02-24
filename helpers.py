@@ -283,6 +283,9 @@ def api_request(required_permission,
 								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
 								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
 							})
+
+						# Return 'Unauthorized (401)' response
+						return HttpResponse(json.dumps(apiresponse), status=401)
 					
 					# Signed URL access failed	
 					return HttpResponseForbidden(json.dumps(apiresponse))
@@ -322,10 +325,10 @@ def api_request(required_permission,
 						
 						# Access ID does not exist
 						except apiaccess_model.DoesNotExist:
-							return HttpResponseForbidden(json.dumps({
+							return HttpResponse(json.dumps({
 								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
 								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
-							}))
+							}), status=401)
 
 						if guru_auth.check_signature(str(api_access.secret_key), srequest):
 
@@ -398,6 +401,7 @@ def api_request(required_permission,
 								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_TOKEN,
 								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_TOKEN,
 							})
+						return HttpResponse(json.dumps(apiresponse), status=401)
 
 					# Access token access failed
 					return HttpResponseForbidden(json.dumps(apiresponse)) 
@@ -406,12 +410,12 @@ def api_request(required_permission,
 			# Missing or invalid access credentials 
                         
 
-			# All access methods failed, return 403
+			# All access methods failed, return 401
 			apiresponse.update({
 					gapicodes.API_ERROR: sapicodes.API_ACCESS_DENIED,
 					gapicodes.API_MESSAGE: sapicodes.API_ERROR_MISSING_CREDENTIALS,
 				})
-			return HttpResponseForbidden(json.dumps(apiresponse))
+			return HttpResponse(json.dumps(apiresponse), status=401)
 
 		return wraps(view)(_view)
 

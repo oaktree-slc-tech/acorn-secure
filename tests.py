@@ -147,8 +147,8 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 		vrequest.user = AnonymousUser()
 		response = apiview(vrequest)
 		
-		# Verify that the user was not able to access the view
-		self.assertEqual(response.status_code, 403)
+		# Verify that the user was not able to access the view (no credentials attached, 401)
+		self.assertEqual(response.status_code, 401)
 
 	def test_ApiRequest_nonexistant_user_GET(self):
 		'''	Test api_request permission checking. User attempts to access a view using an AccessId and
@@ -164,7 +164,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 		
 		# Verify that the user was not able to access the view
 		response = apiview(vrequest)
-		self.assertEqual(response.status_code, 403)
+		self.assertEqual(response.status_code, 401)
 
 	def test_ApiRequest_valid_user_GET(self):
 		'''	Test api_request permission checking. User with permission attempts to access a view using
@@ -456,7 +456,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 			guru_auth.create_signed_url(self.access1.access_id, self.access1.secret_key, '/api/view'))
 		vrequest.user = AnonymousUser()
 		response = apiview(vrequest)
-		self.assertEqual(response.status_code, 403)
+		self.assertEqual(response.status_code, 401)
 		self.assertNotEqual(response.content, mview.return_value.content)
 
 
@@ -708,7 +708,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 
 		# Verify that the request was denied
 		response_GET_token_url = apiview(vrequest_GET_token_URL)
-		self.assertEqual(response_GET_token_url.status_code, 403)
+		self.assertEqual(response_GET_token_url.status_code, 401)
 
 		# Create a token GET request for the view (header)
 		vrequest_GET_token_header = self.requestfactory.get('/api/view')
@@ -719,7 +719,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 
 		# Verify that the request was denied
 		response_GET_token_header = apiview(vrequest_GET_token_header)
-		self.assertEqual(response_GET_token_header.status_code, 403)
+		self.assertEqual(response_GET_token_header.status_code, 401)
 
 	def test_ApiRequest_token_headers_valid(self):
 		'''	Test api_request permission checking. User with permission attempts to access a view
