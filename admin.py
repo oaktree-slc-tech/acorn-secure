@@ -2,7 +2,7 @@ import json, sys, traceback, datetime
 
 from django.conf import settings
 from django.contrib import admin
-from django.conf.urls import patterns, include, url
+from django.conf.urls import include, url
 
 from .models import ApiAccess
 
@@ -13,4 +13,3 @@ class ApiAccessAdmin(admin.ModelAdmin):
 
 class ApiAccessTokenAdmin(admin.ModelAdmin):
 	list_display = ('user', 'token', 'ctime')
-
