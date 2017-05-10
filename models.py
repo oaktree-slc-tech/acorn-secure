@@ -49,6 +49,7 @@ class ApiAccess(BaseApiAccess):
 	class Meta:
 		verbose_name = 'API Access'
 		verbose_name_plural = 'Access IDs/Secret Keys'
+		app_label = 'secure'
 
 
 class ApiAccessToken(BaseApiToken):
@@ -58,3 +59,4 @@ class ApiAccessToken(BaseApiToken):
 	class Meta:
 		verbose_name = 'API Access Token'
 		verbose_name_plural = 'API Access Tokens'
+		app_label = 'secure'
