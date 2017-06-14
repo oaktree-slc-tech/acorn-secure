@@ -38,9 +38,6 @@ class BaseApiToken(models.Model):
 	class Meta:
 		abstract = True
 
-	def __unicode__(self):
-		return ' : '.join((self.user.username), six.u(self.access_id))
-
 
 class ApiAccess(BaseApiAccess):
 	'''	API IDs and Secret Keys for remote client access to Guru Labs data
@@ -51,6 +48,9 @@ class ApiAccess(BaseApiAccess):
 		verbose_name_plural = 'Access IDs/Secret Keys'
 		app_label = 'secure'
 
+	def __unicode__(self):
+		return ' : '.join((self.user.username), six.text_type(self.access_id))
+
 
 class ApiAccessToken(BaseApiToken):
 	'''	API tokens for remote client access to Guru Labs data
@@ -60,3 +60,6 @@ class ApiAccessToken(BaseApiToken):
 		verbose_name = 'API Access Token'
 		verbose_name_plural = 'API Access Tokens'
 		app_label = 'secure'
+
+	def __unicode__(self):
+		return ': '.join((self.user.username, six.text_type(self.token)))
