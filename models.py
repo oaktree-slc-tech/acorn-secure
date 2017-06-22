@@ -49,7 +49,7 @@ class ApiAccess(BaseApiAccess):
 		app_label = 'secure'
 
 	def __unicode__(self):
-		return ' : '.join((self.user.username), six.text_type(self.access_id))
+		return ' : '.join((self.user.username, six.text_type(self.access_id)))
 
 
 class ApiAccessToken(BaseApiToken):
