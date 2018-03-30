@@ -1,9 +1,15 @@
-import random, six
+import random, six, string
 
 from django.db import models
 from django.contrib.auth.models import User
 
+from guru.helpers import create_token
+
 from .fields import EncryptedCharField
+
+
+API_ACCESS_ID_LENGTH = 64
+API_ACCESS_SECRET_LENGTH = 128
 
 
 class BaseApiAccess(models.Model):
@@ -42,6 +48,9 @@ class BaseApiToken(models.Model):
 class ApiAccess(BaseApiAccess):
 	'''	API IDs and Secret Keys for remote client access to Guru Labs data
 	'''
+	token_chars = string.ascii_letters+string.digits
+	access_id_length = API_ACCESS_ID_LENGTH
+	secret_key_length = API_ACCESS_SECRET_LENGTH
 
 	class Meta:
 		verbose_name = 'API Access'
@@ -50,6 +59,17 @@ class ApiAccess(BaseApiAccess):
 
 	def __unicode__(self):
 		return ' : '.join((self.user.username, six.text_type(self.access_id)))
+
+	def save(self, *args, **kwargs):
+		'''	Save API Access credentials. Generates an access ID and secret key if one
+			is not already set.
+		'''
+		if not getattr(self, 'access_id', None):
+			self.access_id = create_token(self.access_id_length, self.token_chars)
+		if not getattr(self, 'secret_key', None):
+			self.secret_key = create_token(self.secret_key_length, self.token_chars)
+
+		super(ApiAccess, self).save(*args, **kwargs)
 
 
 class ApiAccessToken(BaseApiToken):
