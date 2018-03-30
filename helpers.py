@@ -16,7 +16,7 @@ from django.views.decorators.cache import never_cache
 
 from guru import apisettings as gapicodes
 from guru.helpers import parse_request, encode_request_META_keyname, operation_results
-from guru.helpers.compatability import guru_page_not_found
+from guru.helpers.compatability import guru_page_not_found, guru_user_authenticated
 from guru.views import bad_request
 from guru.errors import ConfigurationError, ParseError
 import guru.auth as guru_auth
@@ -212,7 +212,7 @@ def api_request(required_permission,
 			
 			
 			# Request from authenticated and active user
-			if request.user.is_active and request.user.is_authenticated():
+			if request.user.is_active and guru_user_authenticated(request.user):
 
 				# Check that API user has access to requested resource
 				try: upass = check_userperms(request.user)
