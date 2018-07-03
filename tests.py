@@ -1,6 +1,9 @@
 # RLabs Secure Access API - Unit and Integration Tests
 import sys, logging, json, six, copy
-import mock
+
+if sys.version_info.major == 2: import mock
+else: from unittest import mock
+
 from guru import unittest
 
 from django.http import HttpRequest, HttpResponse
@@ -78,6 +81,7 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 		testdict = dict((create_token(10), create_token(25)) for i in range(0, 3))
 		testdict_secure = guru_auth.create_signature(self.access1.access_id, self.access1.secret_key, testdict)
 		testdict_str = json.dumps(testdict_secure, sort_keys=True)
+		
 		# Verify signature from serialized data
 		self.assertEqual(guru_auth.check_signature(self.access1.secret_key, json.loads(testdict_str)), True)
 
@@ -98,7 +102,7 @@ class GuruAuthSignatureTests(SecureApiTestCase):
 			json.loads(testdict_secure_str)), True)
 		
 		# Tamper with data structure, attempt to verify signature a second time
-		testdict_secure[testdict.keys()[0]] = create_token(25)
+		testdict_secure[tuple(six.iterkeys(testdict))[0]] = create_token(25)
 		testdict_modified_str = json.dumps(testdict_secure, sort_keys=True)
 		self.assertEqual(guru_auth.check_signature(self.access1.secret_key, 
 			json.loads(testdict_modified_str)), False)
@@ -249,7 +253,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 		self.assertEqual(response.content, mview.return_value.content)
 		
 		# Tamper with signed data, resubmit to view. Verify that decorator detects modified data and denies access.
-		testdict_secure[testdict.keys()[0]] = create_token(25)
+		testdict_secure[tuple(six.iterkeys(testdict))[0]] = create_token(25)
 		vrequest2 = self.requestfactory.post(
 			'/api/view', json.dumps(testdict_secure, sort_keys=True), content_type='application/json')
 		vrequest2.user = AnonymousUser()
@@ -356,7 +360,7 @@ class ApiRequestDecoratorAccessTests(SecureApiTestCase, AttachRequestFactoryHead
 		self.assertEqual(response.content, mview.return_value.content)
 		
 		# Tamper with data, ensure decorator denies access on second request
-		testdict[testdict.keys()[0]] = create_token(25)
+		testdict[tuple(six.iterkeys(testdict))[0]] = create_token(25)
 		vrequest2 = self.requestfactory.post(
 			'/api/view', json.dumps(testdict, sort_keys=True), content_type='application/json')
 		vrequest2.user = AnonymousUser()
@@ -502,7 +506,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and a bad request was returned
 		response_GET = apiview(vrequest_GET)
 		self.assertEqual(response_GET.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET.content.decode('utf-8'))
 		
 		# Create a GET request for the view with a header access token and a data signature
 		vrequest_GET2 = self.requestfactory.get(
@@ -513,7 +517,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and that a bad request was returned
 		response_GET2 = apiview(vrequest_GET2)
 		self.assertEqual(response_GET2.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET2.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET2.content.decode('utf-8'))
 
 
 		# Create a POST request for the view with a URL access token and a data signature
@@ -528,8 +532,8 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and a bad request was returned
 		response_POST = apiview(vrequest_POST)
 		self.assertEqual(response_POST.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST.content, 
-			msg='Expected error codes not present in response. View response: %r' % response_POST.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST.content.decode('utf-8'), 
+			msg='Expected error codes not present in response. View response: %r' % response_POST.content.decode('utf-8'))
 
 		# Create a POST request for the view with a header access token and a data signature
 		vrequest_POST2 = self.requestfactory.post('/api/view', 
@@ -541,7 +545,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and a bad request was returned
 		response_POST2 = apiview(vrequest_POST2)
 		self.assertEqual(response_POST2.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST2.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST2.content.decode('utf-8'))
 
 		# Create a request for the view with a signed URL and signature components attached as headers
 		vrequest_POST3 = self.requestfactory.post(
@@ -553,7 +557,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and a bad request was returned
 		response_POST3 = apiview(vrequest_POST3)
 		self.assertEqual(response_POST3.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST3.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST3.content.decode('utf-8'))
 
 		# Create a GET request for the view with access tokens attached to both the URL and attached as a header
 		vrequest_GET3 = self.requestfactory.get(merge_url_querystring('/api/view', {
@@ -565,7 +569,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		# Verify that the request was blocked and a bad request was returned
 		response_GET3 = apiview(vrequest_GET3)
 		self.assertEqual(response_GET3.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET3.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_GET3.content.decode('utf-8'))
 		
 		# Create a post request with a signed URL and access token in body.
 		testdict_POST4 = copy.deepcopy(testdict)
@@ -577,7 +581,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		
 		response_POST4 = apiview(vrequest_POST4)
 		self.assertEqual(response_POST4.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST4.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST4.content.decode('utf-8'))
 
 		# Create a post request with a signed URL and signed Body token (access token)
 		testdict_POST5 = copy.deepcopy(testdict)
@@ -591,7 +595,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		self.assertEqual(response_POST5.status_code, 400,
 			msg='Unexpected status code, expected code 400, received code %r. Message response: %r'
 				% (response_POST5.status_code, response_POST5.content))
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST5.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST5.content.decode('utf-8'))
 		
 		# Create a post request with a URL token and signed Body token (access token)
 		testdict_POST6 = copy.deepcopy(testdict)
@@ -605,7 +609,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		
 		response_POST6 = apiview(vrequest_POST6)
 		self.assertEqual(response_POST6.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST6.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST6.content.decode('utf-8'))
 		
 		# Create a post request with a Header token and signed header token (access token)
 		testdict_POST7 = copy.deepcopy(testdict)
@@ -617,7 +621,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		
 		response_POST7 = apiview(vrequest_POST7)
 		self.assertEqual(response_POST7.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST7.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST7.content.decode('utf-8'))
 		
 		# Create a post request with a Body signature and Body token (access token)
 		testdict_POST8 = copy.deepcopy(testdict)
@@ -629,7 +633,7 @@ class ApiRequestDecoratorAccessTokenTests(SecureApiTestCase, AttachRequestFactor
 		
 		response_POST8 = apiview(vrequest_POST8)
 		self.assertEqual(response_POST8.status_code, 400)
-		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST8.content)
+		self.assertTrue(sapicodes.API_INVALID_CREDENTIALS in response_POST8.content.decode('utf-8'))
 		
 	def test_ApiRequest_valid_user_url_token_signature_GET_POST(self):
 		'''	Test api_request permission checking. User with permission attempts to view a view
