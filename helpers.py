@@ -41,7 +41,8 @@ def api_request(required_permission,
 		queryparam_accessid=sapicodes.API_ACCESS_ID_QUERY_PARAM,
 		queryparam_accesstoken=None,
 		request_header_accesstoken=None,
-		request_body_accesstoken=None):
+		request_body_accesstoken=None,
+		url_safe=':'):
 	'''Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
 		comes from a trusted source. Two access methods are supported:
 
@@ -98,6 +99,9 @@ def api_request(required_permission,
 			the access token from a request. When None, token access is disabled.
 		@input request_body_accesstoken (str, default=None): Body parameter which should be used to retrieve
 			the access token from a request. When None, token access (as a body parameter) is disabled
+
+		@input url_safe (str, default=':'). Characters which should be declared as URL safe. Used when
+			checking URL signature parameters.
 
 		@returns: If the user does not have the permissions required to access 
 			the resource, api_request will return 403, otherwise, it will
@@ -251,7 +255,7 @@ def api_request(required_permission,
 						# Check URL signature
 						if guru_auth.check_signed_url(
 							str(api_access.secret_key), request.get_full_path(), 
-							method=request.method.upper()):
+							method=request.method.upper(), url_safe=url_safe):
 							
 							# Check that API user has access to requested resource
 							try: upass = check_userperms(api_access.user)
