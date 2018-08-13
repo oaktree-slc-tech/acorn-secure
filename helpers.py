@@ -42,7 +42,7 @@ def api_request(required_permission,
 		queryparam_accesstoken=None,
 		request_header_accesstoken=None,
 		request_body_accesstoken=None,
-		url_safe=':'):
+		url_safe=':,'):
 	'''Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
 		comes from a trusted source. Two access methods are supported:
 
