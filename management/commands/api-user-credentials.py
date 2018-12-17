@@ -36,8 +36,8 @@ class Command(BaseCommand):
                         username=options['username'], **pick(options, ('first_name', 'last_name', 'email', 'is_staff', 'is_superuser')))
 
                 if created:
-                        if options['password'] is not None:
-                                myuser.set_password(options['password'])
+                        if options.get('password') is not None:
+                                myuser.set_password(options.get('password'))
                         myuser.save()
 
                 apikey = ApiAccess(user=myuser)
@@ -45,7 +45,7 @@ class Command(BaseCommand):
 
                 # output access id and secret key, checking if --json is used or not
 
-                if options['json']:
+                if options.get('json'):
                         self.stdout.write(json.dumps({
                                 'user': { 'username': options['username'], 'id': myuser.pk },
                                 'access_id': apikey.access_id, 'secret_key': apikey.secret_key,
