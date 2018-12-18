@@ -24,6 +24,8 @@ import guru.auth as guru_auth
 from . import apisettings as sapicodes
 from .models import ApiAccess
 
+logger = logging.getLogger(__name__)
+
 
 # Helper data structures
 AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname)) 
@@ -141,7 +143,9 @@ def api_request(required_permission,
 
 			# Parse request body to test for duplicate access credentials
 			try: auth_rdata = parse_request(request.body)
-			except ParseError: auth_rdata = {}
+			except ParseError as err:
+				logger.debug('Error when parsing request body: %s' % err)
+				auth_rdata = {}
 
 			# Determine if the user is attempting to use an access token and a signed URL:
 			# 1. access ID and access token in URL
@@ -301,6 +305,7 @@ def api_request(required_permission,
 				# Try to parse the request body to JSON
 				try: srequest = parse_request(request.body)
 				except Exception as err:
+					logger.error('Error when parsing request body: %s' % err)
 					apiresponse.update({
 							gapicodes.API_ERROR: gapicodes.API_PARSE_ERROR,
 							'details': '%s' % err,
