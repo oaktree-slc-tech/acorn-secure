@@ -315,7 +315,8 @@ def api_request(required_permission,
 				if srequest:
 
 					# Check request headers (META) for access credentials
-					if all(map(lambda metakey: request.META.get(metakey), AUTH_META_KEYNAMES.values())):
+					if isinstance(srequest, dict) \
+						and all(map(lambda metakey: request.META.get(metakey), AUTH_META_KEYNAMES.values())):
 						access_id = request.META.get(AUTH_META_KEYNAMES.get(guru_auth.ACCESS_ID))
 						
 						# Create credentials dictionary for authentication
