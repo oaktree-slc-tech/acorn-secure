@@ -154,7 +154,7 @@ def api_request(required_permission,
 			if (request.GET.get(queryparam_accessid) and request.GET.get(queryparam_accesstoken)) \
 				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or '')) 
 					and request.GET.get(queryparam_accessid)) \
-				or (auth_rdata.get(request_body_accesstoken) and request.GET.get(queryparam_accessid)):
+				or (isinstance(auth_rdata, dict) and auth_rdata.get(request_body_accesstoken) and request.GET.get(queryparam_accessid)):
 				apiresponse.update({
 						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
 						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_ACCESS_TOKEN,
