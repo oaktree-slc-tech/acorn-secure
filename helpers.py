@@ -172,10 +172,11 @@ def api_request(required_permission,
 					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or ''))) \
 				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or ''))
 					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or ''))) \
-				or (auth_rdata.get(request_body_accesstoken) 
+				or ((isinstance(auth_rdata, dict) and auth_rdata.get(request_body_accesstoken))
 					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or ''))) \
 				or (request.GET.get(queryparam_accesstoken) and auth_rdata.get(guru_auth.ACCESS_ID)) \
-				or (auth_rdata.get(request_body_accesstoken) and auth_rdata.get(guru_auth.ACCESS_ID)) \
+				or ((isinstance(auth_rdata, dict) and auth_rdata.get(request_body_accesstoken)) \
+					 and auth_rdata.get(guru_auth.ACCESS_ID)) \
 				or (request.META.get(encode_request_META_keyname(request_header_accesstoken or '')) 
 					and auth_rdata.get(guru_auth.ACCESS_ID)):
 				apiresponse.update({
@@ -193,7 +194,7 @@ def api_request(required_permission,
 					and request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or ''))) \
 				or (request.GET.get(queryparam_accessid) and auth_rdata.get(guru_auth.ACCESS_ID)) \
 				or (request.META.get(encode_request_META_keyname(guru_auth.ACCESS_ID or '')) \
-					and auth_rdata.get(guru_auth.ACCESS_ID)):
+					and (isinstance(auth_rdata, dict) and auth_rdata.get(guru_auth.ACCESS_ID))):
 				apiresponse.update({
 						gapicodes.API_ERROR: sapicodes.API_INVALID_CREDENTIALS,
 						gapicodes.API_MESSAGE: sapicodes.API_ERROR_ACCESS_ID_URL_ACCESS_ID_HEADER,
@@ -327,7 +328,10 @@ def api_request(required_permission,
 							request.META.get(AUTH_META_KEYNAMES.get(guru_auth.SIG_METHOD))))
 
 					# Retrieve AccessID and other access credentials from request body
-					else: access_id = srequest.get(guru_auth.ACCESS_ID)
+					elif isinstance(srequest, dict):
+						access_id = srequest.get(guru_auth.ACCESS_ID)
+					else:
+						access_id = None
 
 					if access_id is not None:
 
@@ -339,7 +343,7 @@ def api_request(required_permission,
 								gapicodes.API_ERROR: sapicodes.API_INVALID_ACCESS_ID,
 								gapicodes.API_MESSAGE: sapicodes.API_ERROR_INVALID_ACCESS_ID,
 							}), status=401)
-
+						
 						if guru_auth.check_signature(str(api_access.secret_key), srequest):
 
 							# Check that API user has access to requested resource
