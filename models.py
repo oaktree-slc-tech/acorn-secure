@@ -9,6 +9,7 @@ from .fields import EncryptedCharField
 
 
 API_ACCESS_ID_LENGTH = 64
+API_ACCESS_TOKEN_LENGTH = 64
 API_ACCESS_SECRET_LENGTH = 128
 
 
@@ -69,12 +70,14 @@ class ApiAccess(BaseApiAccess):
 		if not getattr(self, 'secret_key', None):
 			self.secret_key = create_token(self.secret_key_length, self.token_chars)
 
-		super(ApiAccess, self).save(*args, **kwargs)
+		return super(ApiAccess, self).save(*args, **kwargs)
 
 
 class ApiAccessToken(BaseApiToken):
 	'''	API tokens for remote client access to Guru Labs data
 	'''
+	token_chars = string.ascii_letters+string.digits
+	access_token_length = API_ACCESS_TOKEN_LENGTH
 
 	class Meta:
 		verbose_name = 'API Access Token'
@@ -83,3 +86,10 @@ class ApiAccessToken(BaseApiToken):
 
 	def __unicode__(self):
 		return ': '.join((self.user.username, six.text_type(self.token)))
+
+	def save(self, *args, **kwargs):
+		if not getattr(self, 'token', None):
+			self.token = create_token(self.access_token_length, self.token_chars)
+
+		return super(ApiAccessToken, self).save(*args, **kwargs)
+		
