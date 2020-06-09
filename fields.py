@@ -43,22 +43,15 @@ class EncryptedField(models.Field):
 
 	@cached_property
 	def keys(self):
-		keys = getattr(settings, 'FERNET_KEYS', None)
-		if keys is None:
-			keys = [settings.SECRET_KEY]
-		return keys
+		return hkdf.default_keys()
 
 	@cached_property
 	def fernet_keys(self):
-		if getattr(settings, 'FERNET_USE_HKDF', True):
-			return [hkdf.derive_fernet_key(k) for k in self.keys]
-		return self.keys
+		return hkdf.default_fernet_keys(self.keys)
 
 	@cached_property
 	def fernet(self):
-		if len(self.fernet_keys) == 1:
-			return Fernet(self.fernet_keys[0])
-		return MultiFernet([Fernet(k) for k in self.fernet_keys])
+		return hkdf._init_fernet_encryption(self.fernet_keys)
 
 	def get_internal_type(self):
 		return self._internal_type

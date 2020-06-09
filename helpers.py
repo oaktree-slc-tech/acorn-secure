@@ -14,6 +14,8 @@ from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
 
+from django.utils.encoding import force_bytes
+
 from guru import apisettings as gapicodes
 from guru.helpers import parse_request, encode_request_META_keyname, operation_results
 from guru.helpers.compatability import guru_page_not_found, guru_user_authenticated
@@ -434,3 +436,27 @@ def api_request(required_permission,
 		return wraps(view)(_view)
 
 	return decorator
+
+
+def server_encrypt_data(val, fernet=None, keys=None):
+	'''	Encrpyt the provided data using the application's default settings
+
+		@input val (bytes): Value to be encrypted
+
+		@returns bytes
+	'''	
+	from . import hkdf
+	fernet = fernet or hkdf._init_fernet_encryption(hkdf.default_fernet_keys(keys=keys))
+	return fernet.encrypt(force_bytes(val))
+
+
+def server_decrypt_data(eval, fernet=None, keys=None):
+	'''	Decrpt the provided data using the application's default settings
+
+		@input eval (bytes): Value to be decrpyted
+
+		@returns bytes
+	'''
+	from . import hkdf
+	fernet = fernet or hkdf._init_fernet_encryption(hkdf.default_fernet_keys(keys=keys))
+	return fernet.decrypt(force_bytes(eval))
