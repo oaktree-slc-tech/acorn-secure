@@ -28,5 +28,5 @@ class ApiAccessAdmin(ApiAccessBaseAdmin):
 
 class ApiAccessTokenAdmin(ApiAccessBaseAdmin):
 	list_display = ('user', 'token', 'ctime')
-	existing_readonly_fields = ('suer',)
+	existing_readonly_fields = ('user',)
 	readonly_fields = ('token',)
