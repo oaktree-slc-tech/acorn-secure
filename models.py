@@ -1,7 +1,7 @@
 import random, six, string
 
 from django.db import models
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 
 from guru.helpers import create_token
 
@@ -23,7 +23,7 @@ class BaseApiAccess(models.Model):
 	secret_key = EncryptedCharField(max_length=2048, verbose_name='Secret Key',
 		help_text='Secret key used to sign API requests.')
 	ctime = models.DateTimeField(auto_now=True, verbose_name="Created")
-	user = models.ForeignKey(User, related_name='api', on_delete=models.CASCADE)
+	user = models.ForeignKey(get_user_model(), related_name='api', on_delete=models.CASCADE)
 
 	class Meta:
 		abstract = True
@@ -40,7 +40,7 @@ class BaseApiToken(models.Model):
 	token = models.CharField(max_length=2048, verbose_name='Access Token', primary_key=True,
 		help_text='API Access Token. This value should be kept secret as it can be used to access this website with your account.')
 	ctime = models.DateTimeField(auto_now=True, verbose_name='Created')
-	user = models.ForeignKey(User, related_name='api_tokens', on_delete=models.CASCADE)
+	user = models.ForeignKey(get_user_model(), related_name='api_tokens', on_delete=models.CASCADE)
 
 	class Meta:
 		abstract = True
