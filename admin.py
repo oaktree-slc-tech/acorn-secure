@@ -3,6 +3,7 @@ import json, sys, traceback, datetime
 from django.conf import settings
 from django.contrib import admin
 from django.conf.urls import include, url
+from django.utils.safestring import mark_safe
 
 from .models import ApiAccess
 
@@ -20,13 +21,30 @@ class ApiAccessBaseAdmin(admin.ModelAdmin):
 
 		return readonly_fields
 
+	def admin_masked_value(self, val, visible_digits=4):
+		''' Create a version of the provided string that masks all but the specified number of digits
+		'''
+		return mark_safe('&mdash;'.join((val[:visible_digits], '&hellip;', val[-visible_digits:])))
+
 
 class ApiAccessAdmin(ApiAccessBaseAdmin):
-	list_display= ('user', 'access_id', 'ctime')
+	list_display= ('user', 'admin_masked_access_id', 'ctime')
 	readonly_fields = ('access_id', 'secret_key')
+
+	def admin_masked_access_id(self, obj):
+		'''	Create a masked version of the Access ID to show in the admin
+		'''
+		return self.admin_masked_value(obj.access_id)
+	admin_masked_access_id.short_description = 'Access ID'
 
 
 class ApiAccessTokenAdmin(ApiAccessBaseAdmin):
-	list_display = ('user', 'token', 'ctime')
+	list_display = ('user', 'admin_masked_token', 'ctime')
 	existing_readonly_fields = ('user',)
 	readonly_fields = ('token',)
+
+	def admin_masked_token(self, obj):
+		'''	Create a masked version of the Access Token to show in the admin
+		'''
+		return self.admin_masked_value(obj.token)
+	admin_masked_token.short_description = 'Access Token'
