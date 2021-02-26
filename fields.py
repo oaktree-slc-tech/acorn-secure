@@ -74,7 +74,7 @@ class EncryptedField(models.Field):
 				% (self.__class__.__name__, self.name)
 			)
 
-	def from_db_value(self, value, expression, connection, context):
+	def from_db_value(self, value, expression, connection, *args, **kwargs):
 		if value is not None:
 			value = bytes(value)
 			return self.to_python(force_text(self.fernet.decrypt(value)))
