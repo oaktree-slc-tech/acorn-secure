@@ -18,9 +18,10 @@ logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
         
-    help = '''Create a new user account with the provided details, create API access credentials, and output the keys/tokens
-        to the terminal. If a user already exists, the method will retrieve the existing user. This method always creates
-        new credentials.
+    help = '''Create a new user account with the provided details, create API access credentials for access ID
+        and secret key (unless the --skip-api-credentials option is used), and output the keys/tokens
+        to the terminal. If a user already exists, the method will retrieve the existing user. 
+        This method always creates new credentials.
         '''
 
     def add_arguments(self, parser):
@@ -49,6 +50,12 @@ class Command(BaseCommand):
             help='Should the new user be designated as staff?', dest='is_staff')
         parser.add_argument('--super-user', default=False, action='store_true',
             help='Should the new user be a administrator?', dest='is_superuser')
+
+        # Secure Access API Options: Access ID/Signature
+        if gsetting('SECURE_API_ACCESSID_ENABLED'):
+
+            parser.add_argument('--skip-api-credentials', dest='skip_apicred', default=False, action='store_true',
+                help='Skips the creation of API credentials for the provided user.')
 
         # Secure Access API Options: API Token
         if gsetting('SECURE_API_APITOKEN_ENABLED'):
@@ -86,7 +93,7 @@ class Command(BaseCommand):
         user.save()
 
         # Create AccessID/Secret
-        if gsetting('SECURE_API_ACCESSID_ENABLED'):
+        if gsetting('SECURE_API_ACCESSID_ENABLED') and not options.get('skip_apicred'):
             apikey = ApiAccess(user=user)
             apikey.save()
 
@@ -96,14 +103,19 @@ class Command(BaseCommand):
             if options.get('apitoken_value'):
                 tokenopts['token'] = options.get('apitoken_value')
 
-            apitoken = ApiAccessToken(**tokenopts)
-            apitoken.save()
+            try: 
+                apitoken = ApiAccessToken(**tokenopts)
+                apitoken.save()
+
+            except IntegrityError as err:
+                logger.info('API token for %s with the provided value already exists.' % user.username)
+
 
         # Write account details to stdout as JSON
         if options.get('json'):
             udata = { 'user': { 'username': user.username, 'id': user.pk }}
             
-            if gsetting('SECURE_API_ACCESSID_ENABLED'):
+            if gsetting('SECURE_API_ACCESSID_ENABLED') and not options.get('skip_apicred'):
                 udata.update(pick(apikey, ('access_id', 'secret_key')))
 
             if gsetting('SECURE_API_APITOKEN_ENABLED') and options.get('create_apitoken'):
@@ -111,11 +123,11 @@ class Command(BaseCommand):
 
             self.stdout.write(json.dumps(udata))
         
-        # Write account details to stdout as platin text
+        # Write account details to stdout as plain text
         else:
             self.stdout.write(self.style.SUCCESS('User (%s): %s' % (user.pk, user.username)))
 
-            if gsetting('SECURE_API_ACCESSID_ENABLED'):
+            if gsetting('SECURE_API_ACCESSID_ENABLED') and not options.get('skip_apicred'):
                 self.stdout.write(
                     'Access ID: %s\nSecret Key: %s' % (apikey.access_id, apikey.secret_key))
 
