@@ -46,8 +46,8 @@ def api_request(required_permission,
 		queryparam_accesstoken=None,
 		request_header_accesstoken=None,
 		request_body_accesstoken=None,
-		url_safe=':,'):
-	'''Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
+		url_safe=':,', allow_formencoded=False):
+	'''	Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
 		comes from a trusted source. Two access methods are supported:
 
 		* HMAC-SHA1 signature access. The signature may be applied to a URL or to the request data. 
@@ -106,6 +106,8 @@ def api_request(required_permission,
 
 		@input url_safe (str, default=':'). Characters which should be declared as URL safe. Used when
 			checking URL signature parameters.
+		@input allow_formencoded (bool, default=False): allow requests that are form encoded in addition
+			to requests where the data is embedded in the JSON body.
 
 		@returns: If the user does not have the permissions required to access 
 			the resource, api_request will return 403, otherwise, it will
@@ -140,8 +142,13 @@ def api_request(required_permission,
 				raise TypeError('required_permission must either be a callable function or string')
 
 			
-			# Ensure that only one set of access credentials are in use for the request
+			# Determine the type of request: JSON or form-encoded
+			parse_formencoded = allow_formencoded \
+				and gapicodes.HTTP_CONTENT_FORM_ENCODED.lower() in request.content_type.lower() \
+				and not gapicodes.HTTP_CONTENT_JSON.lower() in request.content_type.lower()
 
+
+			# Ensure that only one set of access credentials are in use for the request
 
 			# Parse request body to test for duplicate access credentials
 			try: auth_rdata = parse_request(request.body)
@@ -301,19 +308,25 @@ def api_request(required_permission,
 					# Signed URL access failed	
 					return HttpResponseForbidden(json.dumps(apiresponse))
 
-			
+				
 			# Data Signature (included in body or headers)
 			if request.method in allowed_http_methods_data_signature:
 
+				# Skip data signature check: form-encoded data
+				if parse_formencoded:
+					srequest = None
+
 				# Try to parse the request body to JSON
-				try: srequest = parse_request(request.body)
-				except Exception as err:
-					logger.error('Error when parsing request body: %s' % err)
-					apiresponse.update({
-							gapicodes.API_ERROR: gapicodes.API_PARSE_ERROR,
-							'details': '%s' % err,
-						})
-					return operation_results(apiresponse, badrequest=True)
+				else:
+
+					try: srequest = parse_request(request.body)
+					except Exception as err:
+						logger.error('Error when parsing request body: %s' % err)
+						apiresponse.update({
+								gapicodes.API_ERROR: gapicodes.API_PARSE_ERROR,
+								'details': '%s' % err,
+							})
+						return operation_results(apiresponse, badrequest=True)
 
 				if srequest:
 
@@ -375,7 +388,7 @@ def api_request(required_permission,
 						# Data signature failed
 						return HttpResponseForbidden(json.dumps(apiresponse))
 
-			
+				
 			# Token Access
 			if apiaccess_token_model and request.method in allowed_http_methods_token_access:
 
@@ -420,11 +433,11 @@ def api_request(required_permission,
 						return HttpResponse(json.dumps(apiresponse), status=401)
 
 					# Access token access failed
-					return HttpResponseForbidden(json.dumps(apiresponse)) 
+					return HttpResponseForbidden(json.dumps(apiresponse))
 
 
-			# Missing or invalid access credentials 
-                        
+			# Missing or invalid access credentials (or unable to locate credentials)
+	                        
 
 			# All access methods failed, return 401
 			apiresponse.update({
