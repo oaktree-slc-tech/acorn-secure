@@ -10,6 +10,7 @@ from django.views.defaults import page_not_found, server_error
 from django.template import Context, RequestContext, loader, \
 	Template, TemplateDoesNotExist
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
+from django.utils.safestring import mark_safe
 
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, requires_csrf_token
 from django.views.decorators.cache import never_cache
@@ -473,3 +474,13 @@ def server_decrypt_data(eval, fernet=None, keys=None):
 	from . import hkdf
 	fernet = fernet or hkdf._init_fernet_encryption(hkdf.default_fernet_keys(keys=keys))
 	return fernet.decrypt(force_bytes(eval))
+
+
+def masked_value(val, visible_digits=4, sep='-', ellip='...'):
+	'''	Mask the provided value
+
+		@input visible_digits (int, default=4): number of visible digits at the beginning and
+			ending of the 
+	'''
+	return mark_safe(sep.join((val[:visible_digits], ellip, val[-visible_digits:])))
+
