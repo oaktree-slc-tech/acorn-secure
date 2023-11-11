@@ -18,11 +18,11 @@ class BaseApiAccess(models.Model):
 		form the foundation of the Guru Labs secure access API and provide a way to validate
 		request data via HMAC-SHA1 signatures.
 	'''
-	access_id = models.CharField(max_length=2048, verbose_name='Access ID', primary_key=True,
+	access_id = models.CharField(max_length=2048, verbose_name='Access ID', primary_key=True, editable=False,
 		help_text='Access ID used for making secure API requests.')
-	secret_key = EncryptedCharField(max_length=2048, verbose_name='Secret Key',
+	secret_key = EncryptedCharField(max_length=2048, verbose_name='Secret Key', editable=False,
 		help_text='Secret key used to sign API requests.')
-	ctime = models.DateTimeField(auto_now=True, verbose_name="Created")
+	ctime = models.DateTimeField(auto_now=True, verbose_name="Created", editable=False)
 	user = models.ForeignKey(get_user_model(), related_name='api', on_delete=models.CASCADE)
 
 	class Meta:
@@ -37,9 +37,9 @@ class BaseApiToken(models.Model):
 		access to Guru Labs resources by outside resources. When attached as a request header,
 		token request bypass the traditional Django authentication mechanisms.
 	'''
-	token = models.CharField(max_length=2048, verbose_name='Access Token', primary_key=True,
+	token = models.CharField(max_length=2048, verbose_name='Access Token', primary_key=True, editable=False,
 		help_text='API Access Token. This value should be kept secret as it can be used to access this website with your account.')
-	ctime = models.DateTimeField(auto_now=True, verbose_name='Created')
+	ctime = models.DateTimeField(auto_now=True, verbose_name='Created', editable=False)
 	user = models.ForeignKey(get_user_model(), related_name='api_tokens', on_delete=models.CASCADE)
 
 	class Meta:
@@ -51,7 +51,7 @@ class ApiAccess(BaseApiAccess):
 	'''
 	token_chars = string.ascii_letters+string.digits
 	access_id_length = API_ACCESS_ID_LENGTH
-	secret_key_length = API_ACCESS_SECRET_LENGTH
+	secret_key_length = API_ACCESS_SECRET_LENGTH	
 
 	class Meta:
 		verbose_name = 'API Access'

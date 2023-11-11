@@ -6,6 +6,7 @@ from django.conf.urls import include, url
 from django.utils.safestring import mark_safe
 
 from .models import ApiAccess
+from .helpers import masked_value
 
 
 class ApiAccessBaseAdmin(admin.ModelAdmin):
@@ -24,7 +25,7 @@ class ApiAccessBaseAdmin(admin.ModelAdmin):
 	def admin_masked_value(self, val, visible_digits=4):
 		''' Create a version of the provided string that masks all but the specified number of digits
 		'''
-		return mark_safe('&mdash;'.join((val[:visible_digits], '&hellip;', val[-visible_digits:])))
+		return masked_value(val, visible_digits=visible_digits, sep='&mdash;', ellip='&hellip;')
 
 
 class ApiAccessAdmin(ApiAccessBaseAdmin):
