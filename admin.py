@@ -2,7 +2,8 @@ import json, sys, traceback, datetime
 
 from django.conf import settings
 from django.contrib import admin
-from django.conf.urls import include, url
+from django.conf.urls import include
+from django.urls import re_path
 from django.utils.safestring import mark_safe
 
 from .models import ApiAccess
