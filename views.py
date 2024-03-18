@@ -7,8 +7,8 @@ class UserCredentialMixin(object):
 	'''	Mixin class which provides an object manager that filters by credentials
 		by the request user.
 	'''
-	def getObjectManager(self, *args, **kwargs):
-		''' Filter the credentials by the active user
+	def getUser(self, *args, **kwargs):
+		'''	Retrieve user instance
 		'''
 		request = kwargs.get('request') or self.request
 
@@ -16,7 +16,12 @@ class UserCredentialMixin(object):
 		if not getattr(request, 'user', None):
 			raise ValueError('Unable to retrieve API access credentials, invalid user.')
 
-		return super().getObjectManager(*args, **kwargs).filter(user=request.user)
+		return request.user
+
+	def getObjectManager(self, *args, **kwargs):
+		''' Filter the credentials by the active user
+		'''
+		return super().getObjectManager(*args, **kwargs).filter(user=self.getUser(*args, **kwargs))
 
 
 class UserCredentialManagementView(UserCredentialMixin, GuruApiObjectManagementView):
@@ -40,7 +45,7 @@ class UserCredentialManagementView(UserCredentialMixin, GuruApiObjectManagementV
 
 		# Set the credential user to be the same as the request user (prevents unauthorized users from modifying credentials
 		# not associated with their account)
-		forminstance.instance.user = request.user
+		forminstance.instance.user = self.getUser(*args, request=request, **kwargs)
 
 		# Save object instance (via form)
 		return super().saveObjectData(request, forminstance, *args, **kwargs)
