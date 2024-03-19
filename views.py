@@ -27,6 +27,13 @@ class UserCredentialMixin(object):
 class UserCredentialManagementView(UserCredentialMixin, GuruApiObjectManagementView):
 	'''	API view to be used for managing user access credentials
 	'''
+	def setCredentialUser(self, forminstance, *args, request=None, **kwargs):
+		'''	Add the user instance for the credential
+		'''
+		# Set the credential user to be the same as the request user (prevents unauthorized users from modifying credentials
+		# not associated with their account)
+		forminstance.instance.user = self.getUser(request=request, **kwargs)
+
 
 	def saveObjectData(self, request, forminstance, *args, **kwargs):
 		'''	Save object data (via form instance) and perform any additional processing
@@ -43,11 +50,8 @@ class UserCredentialManagementView(UserCredentialMixin, GuruApiObjectManagementV
 			raise ValueError('Unable to save credential. Credential user (id=%s username=%s) does not match request user.'
 				% (forminstance.instance.user.pk, forminstance.instance.user.username))
 
-		# Set the credential user to be the same as the request user (prevents unauthorized users from modifying credentials
-		# not associated with their account)
-		forminstance.instance.user = self.getUser(*args, request=request, **kwargs)
-
 		# Save object instance (via form)
+		self.setCredentialUser(forminstance, request=request, **kwargs)
 		return super().saveObjectData(request, forminstance, *args, **kwargs)
 
 
