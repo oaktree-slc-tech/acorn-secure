@@ -38,6 +38,7 @@ AUTH_META_KEYNAMES = dict((keyname, encode_request_META_keyname(keyname))
 # Decorator Functions
 
 def api_request(required_permission, 
+		api_request_authentication=None,
 		allowed_http_methods_url_signature=('GET',),
 		allowed_http_methods_data_signature=('POST', 'PUT'),
 		allowed_http_methods_token_access=None,
@@ -48,9 +49,13 @@ def api_request(required_permission,
 		request_header_accesstoken=None,
 		request_body_accesstoken=None,
 		url_safe=':,', allow_formencoded=False):
-	'''	Makes the view CSRF exempt for POST requests and checks the post signature to ensure that it 
-		comes from a trusted source. Two access methods are supported:
-
+	'''	Makes the view CSRF exempt for POST/PUT requests and checks the data signature to ensure that it 
+		comes from a trusted source: Supported access methods (in the order in which they are tried).
+	
+		* Custom authorization callback which can be used to support bearer tokens or JSON web tokens.
+			The function/callable should use request headers (or other parameters) to match the a 
+			request instance to a user. Permissions to access the endpoint/view are assessed separately
+			via `required_permission`.
 		* HMAC-SHA1 signature access. The signature may be applied to a URL or to the request data. 
 			The signature is calculated from a secret key, associated with an Access ID.
 		* Token access. Tokens are unique strings assigned to users that, when attached to a request
@@ -80,6 +85,20 @@ def api_request(required_permission,
 				@input request (Django request object)
 				@input vargs (tuple): Arguments provided to the view
 				@input vkwargs (dict): Keyword arguments provided to the view
+
+				@returns bool: True if the user has access to the view/endpoint, False otherwise
+
+		@input api_request_authentication (function, default=None): function which can be used
+			to authorize access to a view protected by the decorator using a custom authentication method. 
+			Should accept the Django request and return a User instance. If no user can be matched to the request, 
+			the method should return None.
+
+			api_request_authentication(request, vargs, vkwargs):
+				@input request (Django request object)
+				@input vargs (tuple): Arguments provided to the view
+				@input vkwargs (dict): Keyword arguments provided to the view
+
+				@returns user instance or None:
 
 		@input allowed_http_methods_url_signature (tuple, default=tuple('GET')): A tuple or list of http
 			methods which can be authenticated via a URL signature (rather than a body/header signature).
@@ -115,6 +134,10 @@ def api_request(required_permission,
 			return an appropriately wrapped version of the input view.
 	'''
 	allowed_http_methods_token_access = allowed_http_methods_token_access or tuple()
+
+	# Ensure that api_request_authorization is a callable function
+	if api_request_authentication and not callable(api_request_authentication):
+		raise TypeError('api_request_authorization must be a callable function')
 
 	def decorator(view):
 
@@ -227,8 +250,29 @@ def api_request(required_permission,
 				return operation_results(apiresponse, badrequest=True)
 
 
-			# Process request and determine resource access
-			
+			# Custom authentication method: use for request instances that do not 
+			# have an authenticated user instance associated with them.
+			if not request.user.is_authenticated and api_request_authentication:
+
+				# Retriev user instance
+				_user = api_request_authentication(request, args, kwargs)
+
+				# Custom authentication may be used alongside API access or secure API credentials.
+				# If the authentication method was not able to retrieve a user instance,
+				# the decorator should proceed to the other authentication methods.
+				if _user:
+
+					# Check that API user has access to requested resource
+					try: upass = check_userperms(_user)
+					except ObjectDoesNotExist:
+						return guru_page_not_found(request, err)
+
+					if upass:
+						setattr(request, 'user', _user)
+						return _view(request, *args, **kwargs)
+
+					# User instance is known but does not have access to the resource
+					return HttpResponseForbidden(json.dumps(apiresponse))
 			
 			# Request from authenticated and active user
 			if request.user.is_active and guru_user_authenticated(request.user):
