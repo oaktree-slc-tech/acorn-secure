@@ -269,7 +269,7 @@ def api_request(required_permission,
 
 					if upass:
 						setattr(request, 'user', _user)
-						return _view(request, *args, **kwargs)
+						return view(request, *args, **kwargs)
 
 					# User instance is known but does not have access to the resource
 					return HttpResponseForbidden(json.dumps(apiresponse))
