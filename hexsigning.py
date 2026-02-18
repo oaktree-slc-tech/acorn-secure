@@ -1,4 +1,4 @@
-import six, time, zlib, binascii
+import six, time, zlib, binascii, datetime
 
 from django.core import signing
 from django.core.signing import JSONSerializer
