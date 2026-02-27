@@ -23,6 +23,7 @@ from guru.helpers.compatability import guru_page_not_found, guru_user_authentica
 from guru.views import bad_request
 from guru.errors import ConfigurationError, ParseError
 import guru.auth as guru_auth
+from guru.helpers.utils import secure as secure_utils
 
 from . import apisettings as sapicodes
 from .models import ApiAccess
@@ -505,7 +506,7 @@ def server_encrypt_data(val, fernet=None, keys=None):
 	'''	
 	from . import hkdf
 	fernet = fernet or hkdf._init_fernet_encryption(hkdf.default_fernet_keys(keys=keys))
-	return fernet.encrypt(force_bytes(val))
+	return secure_utils.server_encrypt_data(val, fernet=fernet)
 
 
 def server_decrypt_data(eval, fernet=None, keys=None):
@@ -517,14 +518,14 @@ def server_decrypt_data(eval, fernet=None, keys=None):
 	'''
 	from . import hkdf
 	fernet = fernet or hkdf._init_fernet_encryption(hkdf.default_fernet_keys(keys=keys))
-	return fernet.decrypt(force_bytes(eval))
+	return secure_utils.server_decrypt_data(eval, fernet=fernet)
 
 
-def masked_value(val, visible_digits=4, sep='-', ellip='...'):
+def masked_value(val, **kwargs):
 	'''	Mask the provided value
 
 		@input visible_digits (int, default=4): number of visible digits at the beginning and
 			ending of the 
 	'''
-	return mark_safe(sep.join((val[:visible_digits], ellip, val[-visible_digits:])))
+	return mark_safe(secure_utils.masked_value(val, **kwargs))
 

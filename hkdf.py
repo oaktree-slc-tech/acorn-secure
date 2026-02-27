@@ -8,8 +8,10 @@ from cryptography.fernet import Fernet, MultiFernet
 from django.utils.encoding import force_bytes
 
 from guru.helpers import gsetting
+from guru.helpers.utils import secure as secure_utils
 
-backend = default_backend()
+
+SECURE_BACKEND = default_backend()
 HKDF_INFO = gsetting('SECURE_FERNET_INFO', 'django-fernet-fields').encode('utf-8')
 
 # Use a reproducible key defintion rather than a rangdom salt
@@ -44,24 +46,11 @@ def _init_fernet_encryption(fernet_keys):
 
 		@returns Fernet or NultiFernet
 	'''
-	if len(fernet_keys) == 1:
-		return Fernet(fernet_keys[0])
-	
-	return MultiFernet([Fernet(k) for k in fernet_keys])
+	return secure_utils._init_fernet_encryption(fernet_keys)
 
 
-def derive_fernet_key(input_key, algorithm=hashes.SHA256, algorithm_kwargs=None,
-		hkdf_salt=HKDF_SALT, hkdf_backend=backend, hkdf_info=HKDF_INFO, hkdf_length=32):
+def derive_fernet_key(input_key, hkdf_salt=HKDF_SALT, hkdf_backend=SECURE_BACKEND, hkdf_info=HKDF_INFO, **kwargs):
 	"""	Create a 32-bit b64-encoded Fernet key from the provided input key.
 	"""
-	_algorithm = algorithm(**(algorithm_kwargs or {}))
-
-	hkdf = HKDF(
-		algorithm=_algorithm,
-		length=hkdf_length,
-		salt=hkdf_salt,
-		info=hkdf_info,
-		backend=hkdf_backend,
-	)
-	
-	return base64.urlsafe_b64encode(hkdf.derive(force_bytes(input_key)))
+	return secure_utils.derive_fernet_key(input_key, hkdf_salt, hkdf_info, hkdf_backend=hkdf_backend,
+		**kwargs)
